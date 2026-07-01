@@ -80,6 +80,7 @@ struct TranslatorView: View {
         } message: {
             Text(state.errorMessage ?? "")
         }
+        .clipShape(RoundedRectangle(cornerRadius: 12))
         .onChange(of: state.sourceText) { _, _ in
             state.updateDetectedLang()
         }
@@ -188,7 +189,7 @@ private struct LanguageBar: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .glassEffect(.regular, in: Rectangle())
+        .background(.regularMaterial)
     }
 }
 
@@ -213,7 +214,8 @@ private struct InputOutputArea: View {
                         }
                     }
                 )
-                .frame(height: 120)
+                .frame(minHeight: 120)
+                .frame(maxHeight: .infinity)
 
                 if !state.sourceText.isEmpty {
                     let count = state.sourceText.count
@@ -230,7 +232,7 @@ private struct InputOutputArea: View {
                         .accessibilityLabel(String(format: L("a11y.charcount"), count))
                 }
             }
-            .glassEffect(.regular, in: Rectangle())
+            .background(.regularMaterial)
 
             Divider()
 
@@ -240,13 +242,14 @@ private struct InputOutputArea: View {
                     placeholder: L("output.placeholder"),
                     isEditable: false
                 )
-                .frame(height: 120)
+                .frame(minHeight: 120)
+                .frame(maxHeight: .infinity)
 
                 if state.isTranslating {
                     ProgressView().scaleEffect(0.8)
                 }
             }
-            .glassEffect(.regular, in: Rectangle())
+            .background(.regularMaterial)
         }
     }
 }
@@ -318,6 +321,8 @@ private struct BottomBar: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassEffect(.regular, in: Rectangle())
+        .background(.regularMaterial)
     }
 }
+
+// MARK: - Bottom Bar

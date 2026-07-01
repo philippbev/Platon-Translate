@@ -8,9 +8,43 @@ struct SwiftTranslateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
-        // Empty scene — Settings window is managed manually by AppDelegate
-        // to avoid SettingsLink/Bundle-identifier issues in SPM builds.
         Settings { EmptyView() }
+    }
+}
+
+// MARK: - Popover Panel
+
+final class PopoverPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+// MARK: - Arrow View
+
+/// Draws only the upward-pointing arrow tip, positioned above the panel content.
+final class ArrowView: NSView {
+    var arrowX: CGFloat = 170 { didSet { needsDisplay = true } }
+    private let arrowHeight: CGFloat = 8
+    private let arrowWidth: CGFloat = 16
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let ax = max(arrowWidth / 2, min(arrowX, bounds.width - arrowWidth / 2))
+        ctx.beginPath()
+        ctx.move(to: CGPoint(x: ax - arrowWidth / 2, y: 0))
+        ctx.addLine(to: CGPoint(x: ax, y: arrowHeight))
+        ctx.addLine(to: CGPoint(x: ax + arrowWidth / 2, y: 0))
+        ctx.closePath()
+        // Match the visual effect view's popover material colour (approximated)
+        NSColor.windowBackgroundColor.withAlphaComponent(0.82).setFill()
+        ctx.fillPath()
     }
 }
 
@@ -22,10 +56,18 @@ struct SwiftTranslateApp: App {
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static var shared: AppDelegate?
 
+    private let panelWidth: CGFloat = 340
+    private let panelHeight: CGFloat = 400
+    private let arrowHeight: CGFloat = 8
+    private let cornerRadius: CGFloat = 12
+    private let screenMargin: CGFloat = 8
+
     private var statusItem: NSStatusItem?
-    private var popover: NSPopover?
+    private var panel: PopoverPanel?
+    private var arrowView: ArrowView?
     private(set) var appState_: AppState?
     private var settingsWindow: NSWindow?
+    private var clickOutsideMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
@@ -33,27 +75,73 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let state = AppState()
         self.appState_ = state
-
-        // Verify language packs are still installed; re-trigger onboarding if not
         Task { await state.verifyLanguagePacks() }
 
-        // Build popover
-        let pop = NSPopover()
-        pop.contentSize = NSSize(width: 340, height: 400)
-        pop.behavior = .transient
-        pop.animates = true
-        pop.contentViewController = NSHostingController(
+        // Panel sized to content only — no extra arrow space inside
+        let p = PopoverPanel(
+            contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
+        p.level = .popUpMenu
+        p.isMovable = false
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.isReleasedWhenClosed = false
+        p.delegate = self
+
+        // Blur background with rounded corners — clips everything inside uniformly
+        let blur = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
+        blur.material = .popover
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        blur.wantsLayer = true
+        blur.layer?.cornerRadius = cornerRadius
+        blur.layer?.masksToBounds = true
+
+        // SwiftUI content fills the blur view exactly
+        let hc = NSHostingController(
             rootView: MenuBarView()
                 .environment(state)
                 .task {
                     HotkeyManager.shared.setup {
-                        AppDelegate.shared?.togglePopover()
+                        AppDelegate.shared?.togglePanel()
                     }
                 }
         )
-        popover = pop
+        hc.sizingOptions = []
+        hc.view.frame = NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight)
+        hc.view.autoresizingMask = [.width, .height]
+        hc.view.wantsLayer = true
+        hc.view.layer?.backgroundColor = NSColor.clear.cgColor
+        blur.addSubview(hc.view)
+        p.contentView = blur
 
-        // Build status item
+        panel = p
+
+        // Separate arrow window that floats above the panel, no interaction
+        let arrowWin = PopoverPanel(
+            contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: arrowHeight),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
+        arrowWin.level = .popUpMenu
+        arrowWin.isMovable = false
+        arrowWin.isOpaque = false
+        arrowWin.backgroundColor = .clear
+        arrowWin.hasShadow = false
+        arrowWin.isReleasedWhenClosed = false
+        arrowWin.ignoresMouseEvents = true
+
+        let av = ArrowView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: arrowHeight))
+        arrowWin.contentView = av
+        arrowView = av
+        p.addChildWindow(arrowWin, ordered: .above)
+
+        // Status item
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             button.image = NSImage(systemSymbolName: "character.bubble.fill",
@@ -67,11 +155,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func handleStatusItemClick() {
         guard let event = NSApp.currentEvent else { return }
-        if event.type == .rightMouseUp {
-            showContextMenu()
-        } else {
-            togglePopover()
-        }
+        if event.type == .rightMouseUp { showContextMenu() } else { togglePanel() }
     }
 
     private func showContextMenu() {
@@ -80,22 +164,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "Quit SwiftTranslate", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        menu.addItem(quitItem)
+        menu.addItem(NSMenuItem(title: "Quit SwiftTranslate", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem?.menu = menu
         statusItem?.button?.performClick(nil)
         statusItem?.menu = nil
     }
 
     @objc func openSettings() {
-        if popover?.isShown == true { popover?.performClose(nil) }
-
+        if panel?.isVisible == true { closePanel() }
         if let win = settingsWindow, win.isVisible {
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-
         guard let state = appState_ else { return }
         let hc = NSHostingController(rootView: SettingsView().environment(state))
         let win = NSWindow(contentViewController: hc)
@@ -110,27 +191,73 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    @objc func togglePopover() {
-        guard let button = statusItem?.button, let popover else { return }
-        if popover.isShown {
-            popover.performClose(nil)
-        } else {
-            NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    @objc func togglePanel() {
+        guard let panel else { return }
+        if panel.isVisible { closePanel() } else { showPanel() }
+    }
+
+    private func showPanel() {
+        guard let panel, let button = statusItem?.button else { return }
+
+        let buttonRect = button.window?.convertToScreen(button.frame) ?? .zero
+        let buttonMid = NSPoint(x: buttonRect.midX, y: buttonRect.midY)
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(buttonMid) })
+            ?? NSScreen.screens.first(where: { $0.frame.contains(buttonRect.origin) })
+            ?? NSScreen.main ?? NSScreen.screens[0]
+        let visible = screen.visibleFrame
+
+        // Horizontal: use full screen width (menu bar doesn't reduce horizontal space)
+        let screenFrame = screen.frame
+        let idealX = buttonRect.midX - panelWidth / 2
+        let maxX = screenFrame.maxX - panelWidth - screenMargin
+        let minX = screenFrame.minX + screenMargin
+        let originX = max(minX, min(idealX, maxX))
+
+        // Arrow points at button center
+        arrowView?.arrowX = buttonRect.midX - originX
+
+        // Panel sits directly below the arrow
+        let panelY = buttonRect.minY - panelHeight - arrowHeight - 2
+        panel.setFrameOrigin(NSPoint(x: originX, y: panelY))
+
+        // Arrow window sits between menu bar and panel
+        if let arrowWin = panel.childWindows?.first {
+            arrowWin.setFrameOrigin(NSPoint(x: originX, y: panelY + panelHeight))
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+
+        // Short delay so the click that opened the panel doesn't immediately close it
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self, panel.isVisible else { return }
+            self.clickOutsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                guard let self, let panel = self.panel else { return }
+                let loc = event.locationInWindow
+                let screenLoc = event.window?.convertToScreen(NSRect(origin: loc, size: .zero)).origin ?? loc
+                let expanded = NSRect(x: panel.frame.minX, y: panel.frame.minY,
+                                      width: panel.frame.width, height: panel.frame.height + self.arrowHeight + 2)
+                if !expanded.contains(screenLoc) {
+                    self.closePanel()
+                }
+            }
+        }
+    }
+
+    private func closePanel() {
+        panel?.orderOut(nil)
+        if let monitor = clickOutsideMonitor {
+            NSEvent.removeMonitor(monitor)
+            clickOutsideMonitor = nil
         }
     }
 
     func windowWillClose(_ notification: Notification) {
-        if (notification.object as? NSWindow) === settingsWindow {
-            settingsWindow = nil
-        }
+        if (notification.object as? NSWindow) === settingsWindow { settingsWindow = nil }
     }
 
-    // MARK: - Activation policy
-
     func applicationDidBecomeActive(_ notification: Notification) {
-        let hasSettingsWindow = settingsWindow?.isVisible == true
-        if hasSettingsWindow {
+        if settingsWindow?.isVisible == true {
             NSApp.setActivationPolicy(.regular)
             settingsWindow?.makeKeyAndOrderFront(nil)
         }
