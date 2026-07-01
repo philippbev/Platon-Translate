@@ -216,8 +216,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Arrow points at button center
         arrowView?.arrowX = buttonRect.midX - originX
 
-        // Panel sits directly below the arrow
-        let panelY = buttonRect.minY - panelHeight - arrowHeight - 2
+        // Panel sits directly below the arrow, clamped to stay inside the visible frame
+        let rawPanelY = buttonRect.minY - panelHeight - arrowHeight - 2
+        let panelY = max(visible.minY + screenMargin, min(rawPanelY, visible.maxY - panelHeight - arrowHeight))
         panel.setFrameOrigin(NSPoint(x: originX, y: panelY))
 
         // Arrow window sits between menu bar and panel
@@ -227,6 +228,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
+        panel.becomeKey()
+
+        // Focus the input text view. Retry a few times because SwiftUI lays out
+        // the view tree asynchronously and the panel needs to be key first.
+        focusInputField(in: panel, attempt: 0)
 
         // Short delay so the click that opened the panel doesn't immediately close it
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
@@ -252,6 +258,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    private func focusInputField(in panel: NSPanel, attempt: Int) {
+        guard attempt < 8, panel.isVisible else { return }
+        if let tv = panel.contentView?.firstDescendant(ofType: NSTextView.self, where: { $0.isEditable }) {
+            panel.makeFirstResponder(tv)
+            if panel.firstResponder === tv { return }
+        }
+        let delay = 0.05 * Double(attempt + 1)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak panel] in
+            guard let self, let panel else { return }
+            self.focusInputField(in: panel, attempt: attempt + 1)
+        }
+    }
+
     func windowWillClose(_ notification: Notification) {
         if (notification.object as? NSWindow) === settingsWindow { settingsWindow = nil }
     }
@@ -265,5 +284,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidResignActive(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+    }
+}
+
+// MARK: - NSView helper
+
+private extension NSView {
+    func firstDescendant<T: NSView>(ofType type: T.Type, where predicate: (T) -> Bool = { _ in true }) -> T? {
+        for sub in subviews {
+            if let match = sub as? T, predicate(match) { return match }
+            if let found = sub.firstDescendant(ofType: type, where: predicate) { return found }
+        }
+        return nil
     }
 }

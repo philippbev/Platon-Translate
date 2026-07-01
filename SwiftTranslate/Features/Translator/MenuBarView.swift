@@ -4,23 +4,38 @@ import Translation
 @available(macOS 26.0, *)
 struct MenuBarView: View {
     @Environment(AppState.self) private var state
-    @State private var session: TranslationSession? = nil
 
     var body: some View {
         Group {
             if state.onboardingCompleted {
                 TranslatorView()
                     .translationTask(state.sessionConfig) { @MainActor s in
-                        self.session = s
+                        // state is a class (@Observable), so mutation is allowed here.
+                        state.sessionReady(s)
                         try? await Task.sleep(for: .seconds(60 * 60 * 24))
                     }
                     .task(id: state.translationRequestID) { @MainActor in
                         let text = state.pendingTranslationText
                         guard !text.isEmpty else { return }
                         let requestID = state.translationRequestID
-                        guard let session else {
+                        // Wait for session to be available (first launch race, up to 2s).
+                        var attempts = 0
+                        while state.activeSession == nil && attempts < 20 {
+                            try? await Task.sleep(for: .milliseconds(100))
+                            guard !Task.isCancelled else { state.isTranslating = false; return }
+                            guard state.translationRequestID == requestID else { state.isTranslating = false; return }
+                            attempts += 1
+                        }
+                        guard let session = state.activeSession else {
                             state.translationDidFailWithPackMissing()
                             return
+                        }
+                        // Wait for session to catch up to the pending language pair.
+                        while state.activeSessionSource != state.pendingSourceLang.id
+                            || state.activeSessionTarget != state.pendingTargetLang.id {
+                            try? await Task.sleep(for: .milliseconds(100))
+                            guard !Task.isCancelled else { state.isTranslating = false; return }
+                            guard state.translationRequestID == requestID else { state.isTranslating = false; return }
                         }
                         do {
                             let r = try await session.translate(text)

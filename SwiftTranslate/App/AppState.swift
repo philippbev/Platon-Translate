@@ -65,7 +65,6 @@ final class AppState {
     var isTranslating = false
     var showCopied = false
     var errorMessage: String? = nil
-    var translationConfig: TranslationSession.Configuration? = nil  // download-prepare only
     /// Live session config for the current source→target pair — drives .translationTask in MenuBarView.
     /// Updated whenever sourceLang or targetLang changes so the session is recreated.
     private(set) var sessionConfig: TranslationSession.Configuration
@@ -85,6 +84,20 @@ final class AppState {
         didSet { UserDefaults.standard.set(targetLangManuallySet, forKey: "targetLangManuallySet") }
     }
 
+    // MARK: Session state (owned here so MenuBarView's struct closures can mutate via a class method)
+    /// The live TranslationSession vended by .translationTask — nil until first session arrives.
+    private(set) var activeSession: TranslationSession? = nil
+    /// Language pair the activeSession was built for.
+    private(set) var activeSessionSource: String = ""
+    private(set) var activeSessionTarget: String = ""
+
+    /// Called by MenuBarView's .translationTask callback when a new session is vended.
+    func sessionReady(_ session: TranslationSession) {
+        activeSession = session
+        activeSessionSource = sourceLang.id
+        activeSessionTarget = targetLang.id
+    }
+
     // MARK: Download state
     var downloadStatus: DownloadStatus = .idle
     var prepareConfig: TranslationSession.Configuration? = nil
@@ -95,6 +108,8 @@ final class AppState {
     private(set) var downloadQueueIndex: Int = 0
     /// 0.0 – 1.0, updated during download
     var downloadProgress: Double = 0
+    /// Tracks pairs already signalled in the current download session to make pairReady() idempotent.
+    private var downloadedPairsInCurrentSession: Set<LangPair> = []
 
     // MARK: Services
     let detector: any LanguageDetecting
@@ -169,6 +184,7 @@ final class AppState {
     func startDownload() async {
         downloadStatus = .checkingAvailability
         downloadProgress = 0
+        downloadedPairsInCurrentSession = []
 
         let availability = LanguageAvailability()
         var missing: [LangPair] = []
@@ -195,6 +211,10 @@ final class AppState {
 
     /// Called by OnboardingView / SettingsView after the current pair's prepareTranslation() completes.
     func pairReady(_ pair: LangPair) {
+        guard downloadedPairsInCurrentSession.insert(pair).inserted else {
+            logger.debug("[Download] Pair \(pair.key) already signalled — ignoring duplicate")
+            return
+        }
         logger.debug("[Download] Pair \(pair.key) ready")
         packStatus[pair] = .installed
         downloadQueueIndex += 1
@@ -214,6 +234,7 @@ final class AppState {
         downloadStatus = .ready
         prepareConfig?.invalidate()
         prepareConfig = nil
+        downloadedPairsInCurrentSession = []
         onboardingCompleted = true
     }
 
@@ -221,6 +242,7 @@ final class AppState {
         downloadStatus = .failed(error.localizedDescription)
         prepareConfig?.invalidate()
         prepareConfig = nil
+        downloadedPairsInCurrentSession = []
     }
 
     private func triggerNextDownload() {
@@ -233,6 +255,13 @@ final class AppState {
             target: Locale.Language(identifier: pair.target)
         )
         logger.debug("[Download] Triggering download for \(pair.key)")
+    }
+
+    /// Download a single bidirectional pair from Settings (bypasses availability check).
+    func downloadSinglePair(_ pair: LangPair) {
+        downloadQueue = [LangPair(pair.source, pair.target), LangPair(pair.target, pair.source)]
+        downloadQueueIndex = 0
+        triggerNextDownload()
     }
 
     // MARK: - Translation
@@ -295,7 +324,6 @@ final class AppState {
             pendingSourceLang = sourceLang
             pendingTargetLang = targetLang
             translationRequestID = UUID()
-            translationConfig = nil
         }
     }
 

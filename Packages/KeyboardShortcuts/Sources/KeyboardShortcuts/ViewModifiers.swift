@@ -85,28 +85,38 @@ extension View {
 	}
 }
 
+// macOS 27 Beta / CLT workaround: @State macro requires full Xcode SwiftUI plugin.
+// Use an @Observable class box so SwiftUI tracks mutations without the @State macro.
+@available(macOS 14, *)
+@Observable
+private final class _GlobalShortcutModifierState {
+	var isRecorderActive = false
+	var triggerRefresh = false
+}
+
 @available(macOS 12.3, *)
 private struct GlobalKeyboardShortcutViewModifier: ViewModifier {
-	@State private var isRecorderActive = false
-	@State private var triggerRefresh = false
+	@StateObject private var box = _GlobalShortcutModifierStateBox()
 
 	let name: KeyboardShortcuts.Name
 
 	func body(content: Content) -> some View {
 		content
-			.keyboardShortcut(isRecorderActive ? nil : name.shortcut?.toSwiftUI)
-			.id(triggerRefresh)
+			.keyboardShortcut(box.isRecorderActive ? nil : name.shortcut?.toSwiftUI)
+			.id(box.triggerRefresh)
 			.onReceive(NotificationCenter.default.publisher(for: .shortcutByNameDidChange)) {
-				guard $0.keyboardShortcutsName == name else {
-					return
-				}
-
-				triggerRefresh.toggle()
+				guard $0.keyboardShortcutsName == name else { return }
+				box.triggerRefresh.toggle()
 			}
 			.onReceive(NotificationCenter.default.publisher(for: .recorderActiveStatusDidChange)) {
-				isRecorderActive = $0.recorderIsActive
-				triggerRefresh.toggle()
+				box.isRecorderActive = $0.recorderIsActive
+				box.triggerRefresh.toggle()
 			}
 	}
+}
+
+private final class _GlobalShortcutModifierStateBox: ObservableObject {
+	@Published var isRecorderActive = false
+	@Published var triggerRefresh = false
 }
 #endif

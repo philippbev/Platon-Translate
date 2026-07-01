@@ -192,14 +192,6 @@ private struct LangPackRow: View {
     }
 
     private func downloadPair() async {
-        // Trigger download for just this pair's forward direction;
-        // the reverse will be queued automatically via startDownload
-        state.packStatus[forwardPair] = .downloading
-        state.packStatus[reversePair] = .downloading
-        state.downloadStatus = .downloading(pair: forwardPair)
-        state.prepareConfig = TranslationSession.Configuration(
-            source: Locale.Language(identifier: forwardPair.source),
-            target: Locale.Language(identifier: forwardPair.target)
-        )
+        state.downloadSinglePair(forwardPair)
     }
 }
