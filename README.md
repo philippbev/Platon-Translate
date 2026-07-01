@@ -1,7 +1,6 @@
 # SwiftTranslate
 
-
-As a non-native English speaker, in your Corporate-live, you sometimes just need to quickly translate a word or phrase without opening a browser. SwiftTranslate lives in your menu bar, responds to a hotkey, and translates entirely on-device. No account, no internet, no AI.
+As a non-native English speaker, in your corporate life, you sometimes just need to quickly translate a word or phrase without opening a browser. SwiftTranslate lives in your menu bar, responds to a hotkey, and translates entirely on-device. No account, no internet, no AI.
 
 ---
 
@@ -13,11 +12,11 @@ As a non-native English speaker, in your Corporate-live, you sometimes just need
 - Auto-translate on paste and while typing (configurable)
 - Auto-copies result to clipboard (optional)
 - Global hotkey to open/close the app (`⌥⇧T` by default, customizable)
-- Translation history (last 50 entries, searchable by tapping)
+- Translation history (last 50 entries)
 - Language pack manager in Settings — download only what you need
 - Launch at Login support
 - Right-click the menu bar icon for Settings and Quit
-- Liquid Glass UI — designed for macOS 26
+- Liquid Glass UI — designed for macOS 26+
 
 ## Screenshots
 
@@ -49,7 +48,7 @@ As a non-native English speaker, in your Corporate-live, you sometimes just need
 
 ## Build from Source
 
-Requires **Xcode 16+** and **Swift 5.9+**.
+Requires **Xcode 17+** or **Swift 6.3+** (Command Line Tools).
 
 ```bash
 git clone https://github.com/philippbev/SwiftTranslate.git
@@ -65,9 +64,11 @@ swift build -c release --arch arm64 --arch x86_64
 swift test
 ```
 
+> **macOS 27 Beta note:** The project uses a local patched copy of `KeyboardShortcuts` (in `Packages/`) to work around a build issue with SwiftUI macro plugins missing from the macOS 27 Beta Command Line Tools. No changes needed — `swift build` works out of the box.
+
 ## Architecture
 
-State management is centralized in `AppState` (`@Observable`), injected into views via the environment. Translation sessions use Apple's `TranslationSession` API with `.translationTask()` SwiftUI modifiers. Language detection uses the `NaturalLanguage` framework with debouncing.
+State management is centralized in `AppState` (`@Observable`), injected into views via the environment. Translation sessions use Apple's `TranslationSession` API with `.translationTask()` SwiftUI modifiers. Language detection uses the `NaturalLanguage` framework with debouncing. The menu bar panel is a custom `NSPanel` subclass (`PopoverPanel`) that accepts key window status for reliable keyboard input.
 
 ```
 SwiftTranslate/
