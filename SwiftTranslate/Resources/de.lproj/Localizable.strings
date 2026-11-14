@@ -17,10 +17,13 @@
 "history.clear.all" = "Alle löschen";
 "error.title" = "Fehler";
 "error.translation.failed" = "Übersetzung fehlgeschlagen. Bitte erneut versuchen.";
+"error.session.unavailable" = "Übersetzung konnte nicht gestartet werden. Bitte erneut versuchen. Prüfe bei Bedarf die Sprachpakete in den Einstellungen.";
 "error.pack.missing" = "Sprachpaket nicht installiert. In Einstellungen → Sprachpakete herunterladen.";
 "ok" = "OK";
 
 // MARK: - OnboardingView
+"download.apple.instructions" = "Starte die Downloads im Apple-Dialog. Schließe ihn ab, sobald beide Sprachen installiert sind.";
+"download.incomplete" = "Die Sprachpakete sind noch nicht vollständig installiert. Öffne den Download erneut und starte beide Downloads im Apple-Dialog.";
 "onboarding.welcome.subtitle" = "Schnelle Offline-Übersetzung\ndirekt aus der Menüleiste.";
 "feature.offline.title" = "Offline-Übersetzung";
 "feature.offline.subtitle" = "Kein Account, kein Internet nötig.";
@@ -32,7 +35,7 @@
 "feature.hotkey.subtitle" = "Öffnet die App von überall.";
 "onboarding.continue" = "Weiter";
 "download.title" = "Sprachpakete laden";
-"download.subtitle" = "Einmalig erforderlich für Offline-Übersetzung.";
+"download.subtitle" = "Englisch und Deutsch einmal herunterladen. Danach offline übersetzen.";
 "download.failed" = "Download fehlgeschlagen";
 "download.size.hint" = "ca. 150–300 MB je Paket · nur beim ersten Start";
 "download.checking" = "Verfügbarkeit wird geprüft…";
@@ -41,7 +44,7 @@
 "download.loading.button" = "Wird geladen…";
 "download.retry" = "Erneut versuchen";
 "ready.title" = "Bereit!";
-"ready.subtitle" = "Alle Pakete sind installiert.\nDu kannst sofort loslegen.";
+"ready.subtitle" = "Englisch und Deutsch sind bereit.\nWeitere Sprachen findest du in den Einstellungen.";
 "tip.hotkey" = "**⌥⇧T** — App von überall öffnen";
 "tip.translate" = "**⌘↵** — Text übersetzen";
 "tip.autocopy" = "Übersetzung wird **automatisch kopiert**";
@@ -83,5 +86,6 @@
 "settings.credits.author" = "Entwickler";
 "settings.credits.version" = "Version";
 "pack.downloading" = "Wird geladen…";
+"pack.installed" = "Installiert";
 "pack.download" = "Laden";
 "pack.retry" = "Erneut";

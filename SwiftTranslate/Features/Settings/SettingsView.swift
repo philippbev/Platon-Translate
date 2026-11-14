@@ -95,6 +95,9 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 420, height: 580)
+        .translationTask(state.prepareConfig) { @MainActor session in
+            await state.prepareDownload(using: session)
+        }
         .onAppear {
             NSApp.activate(ignoringOtherApps: true)
             Task { await state.refreshAllPackStatus() }
@@ -149,18 +152,6 @@ private struct LangPackRow: View {
             Spacer()
             statusView
         }
-        // Inline download using translationTask — attaches when prepareConfig is set for this pair
-        .translationTask(state.prepareConfig) { session in
-            do {
-                try await session.prepareTranslation()
-                if case .downloading(let pair) = state.downloadStatus,
-                   (pair == forwardPair || pair == reversePair) {
-                    state.pairReady(pair)
-                }
-            } catch {
-                state.downloadFailed(error)
-            }
-        }
     }
 
     @ViewBuilder
@@ -181,12 +172,14 @@ private struct LangPackRow: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .disabled(state.isDownloading)
         case .failed:
             Button(L("pack.retry")) {
                 Task { await downloadPair() }
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .disabled(state.isDownloading)
             .tint(.orange)
         }
     }

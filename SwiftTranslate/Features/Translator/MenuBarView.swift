@@ -9,45 +9,15 @@ struct MenuBarView: View {
         Group {
             if state.onboardingCompleted {
                 TranslatorView()
-                    .translationTask(state.sessionConfig) { @MainActor s in
-                        // state is a class (@Observable), so mutation is allowed here.
-                        state.sessionReady(s)
-                        try? await Task.sleep(for: .seconds(60 * 60 * 24))
+                    .translationTask(state.sessionConfig) { @MainActor session in
+                        state.sessionReady(session)
+                        defer { state.sessionEnded(session) }
+                        while !Task.isCancelled {
+                            try? await Task.sleep(for: .seconds(60))
+                        }
                     }
                     .task(id: state.translationRequestID) { @MainActor in
-                        let text = state.pendingTranslationText
-                        guard !text.isEmpty else { return }
-                        let requestID = state.translationRequestID
-                        // Wait for session to be available (first launch race, up to 2s).
-                        var attempts = 0
-                        while state.activeSession == nil && attempts < 20 {
-                            try? await Task.sleep(for: .milliseconds(100))
-                            guard !Task.isCancelled else { state.isTranslating = false; return }
-                            guard state.translationRequestID == requestID else { state.isTranslating = false; return }
-                            attempts += 1
-                        }
-                        guard let session = state.activeSession else {
-                            state.translationDidFailWithPackMissing()
-                            return
-                        }
-                        // Wait for session to catch up to the pending language pair.
-                        while state.activeSessionSource != state.pendingSourceLang.id
-                            || state.activeSessionTarget != state.pendingTargetLang.id {
-                            try? await Task.sleep(for: .milliseconds(100))
-                            guard !Task.isCancelled else { state.isTranslating = false; return }
-                            guard state.translationRequestID == requestID else { state.isTranslating = false; return }
-                        }
-                        do {
-                            let r = try await session.translate(text)
-                            guard state.translationRequestID == requestID else {
-                                state.isTranslating = false; return
-                            }
-                            state.translationDidFinish(r.targetText)
-                        } catch is CancellationError {
-                            state.isTranslating = false
-                        } catch {
-                            state.translationDidFail(error)
-                        }
+                        await state.performPendingTranslation(requestID: state.translationRequestID)
                     }
             } else {
                 OnboardingView()

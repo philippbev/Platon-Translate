@@ -16,8 +16,10 @@ final class HistoryStore: HistoryStoring {
     private(set) var entries: [HistoryEntry] = []
     private let localKey = "history_v1"
     private let maxEntries = 50
+    private let defaults: UserDefaults
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         load()
     }
 
@@ -37,14 +39,14 @@ final class HistoryStore: HistoryStoring {
     private func save() {
         do {
             let data = try JSONEncoder().encode(entries)
-            UserDefaults.standard.set(data, forKey: localKey)
+            defaults.set(data, forKey: localKey)
         } catch {
             logger.error("HistoryStore.save failed: \(error, privacy: .public)")
         }
     }
 
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: localKey) else { return }
+        guard let data = defaults.data(forKey: localKey) else { return }
         do {
             entries = try JSONDecoder().decode([HistoryEntry].self, from: data)
         } catch {

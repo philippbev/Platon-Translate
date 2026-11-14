@@ -23,9 +23,7 @@ struct OnboardingView: View {
                 ))
 
             case .download:
-                DownloadStepView {
-                    withAnimation(.easeInOut(duration: 0.35)) { currentStep = .ready }
-                }
+                DownloadStepView()
                 .transition(.asymmetric(
                     insertion: .move(edge: .trailing),
                     removal: .move(edge: .leading)
@@ -42,17 +40,12 @@ struct OnboardingView: View {
         .frame(width: 340)
         // Single .translationTask that reacts to state.prepareConfig.
         // AppState.triggerNextDownload() swaps prepareConfig to advance the queue.
-        .translationTask(state.prepareConfig) { session in
-            do {
-                try await session.prepareTranslation()
-                if case .downloading(let pair) = state.downloadStatus {
-                    state.pairReady(pair)
-                    if state.downloadStatus == .ready {
-                        withAnimation(.easeInOut(duration: 0.35)) { currentStep = .ready }
-                    }
-                }
-            } catch {
-                state.downloadFailed(error)
+        .translationTask(state.prepareConfig) { @MainActor session in
+            await state.prepareDownload(using: session)
+        }
+        .onChange(of: state.downloadStatus) { _, status in
+            if status == .ready {
+                withAnimation(.easeInOut(duration: 0.35)) { currentStep = .ready }
             }
         }
     }
@@ -114,10 +107,6 @@ private struct WelcomeStepView: View {
 @available(macOS 26.0, *)
 private struct DownloadStepView: View {
     @Environment(AppState.self) private var state
-    let onComplete: () -> Void
-
-    @State private var animatedProgress: Double = 0
-    @State private var progressTask: Task<Void, Never>? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -146,33 +135,24 @@ private struct DownloadStepView: View {
 
             Divider().padding(.vertical, 14)
 
-            // Progress bar area
             VStack(spacing: 8) {
-                if isDownloading {
-                    VStack(spacing: 6) {
-                        ProgressView(value: animatedProgress)
-                            .progressViewStyle(.linear)
-                            .tint(.blue)
-                            .animation(.easeInOut(duration: 0.3), value: animatedProgress)
-
-                        HStack {
-                            Text(progressLabel)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(Int(animatedProgress * 100))%")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
+                if state.isDownloading {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(progressLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if isDownloading {
+                        Text(L("download.apple.instructions"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
-                } else if case .failed = state.downloadStatus {
-                    Label {
-                        Text(L("download.failed"))
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                    }
-                    .foregroundStyle(.orange)
-                    .font(.caption)
+                } else if case .failed(let message) = state.downloadStatus {
+                    Text(message)
+                        .foregroundStyle(.orange)
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
                 } else {
                     Text(L("download.size.hint"))
                         .font(.caption)
@@ -180,7 +160,7 @@ private struct DownloadStepView: View {
                         .multilineTextAlignment(.center)
                 }
             }
-            .frame(height: 44)
+            .frame(minHeight: 64)
             .padding(.horizontal, 24)
 
             Divider().padding(.vertical, 14)
@@ -192,24 +172,6 @@ private struct DownloadStepView: View {
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
-        }
-        .onChange(of: state.downloadStatus) { _, new in
-            switch new {
-            case .downloading:
-                let total = Double(max(state.downloadQueue.count, 1))
-                let done = Double(state.downloadQueueIndex)
-                let start = done / total
-                let end = (done + 1) / total * 0.95
-                startProgressAnimation(from: start, to: end, duration: 60)
-            case .ready:
-                progressTask?.cancel()
-                animatedProgress = 1.0
-            default:
-                break
-            }
-        }
-        .onDisappear {
-            progressTask?.cancel()
         }
     }
 
@@ -286,24 +248,6 @@ private struct DownloadStepView: View {
         }
     }
 
-    // MARK: - Animated progress
-
-    private func startProgressAnimation(from start: Double, to end: Double, duration: Double) {
-        progressTask?.cancel()
-        animatedProgress = start
-        progressTask = Task {
-            let steps = 200
-            let delay = duration / Double(steps)
-            let increment = (end - start) / Double(steps)
-            for _ in 0..<steps {
-                try? await Task.sleep(for: .seconds(delay))
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    animatedProgress = min(animatedProgress + increment, end)
-                }
-            }
-        }
-    }
 }
 
 // MARK: - Step 3: Ready
@@ -422,7 +366,7 @@ struct PackageRow: View {
 }
 
 private struct TipRow: View {
-    let icon: String; let text: LocalizedStringKey
+    let icon: String; let text: String
 
     var body: some View {
         HStack(spacing: 12) {
@@ -430,7 +374,7 @@ private struct TipRow: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
-            Text(text).font(.callout)
+            Text(.init(L(text)), bundle: .module).font(.callout)
             Spacer()
         }
     }

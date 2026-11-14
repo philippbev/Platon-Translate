@@ -4,9 +4,9 @@ import PackageDescription
 let package = Package(
     name: "SwiftTranslate",
     defaultLocalization: "de",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("26.0")],
     dependencies: [
-        .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.0.1")
+        .package(path: "Packages/KeyboardShortcuts")
     ],
     targets: [
         .executableTarget(

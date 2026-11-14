@@ -19,6 +19,12 @@ final class PopoverPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// The decorative child window must never take keyboard focus from the editor.
+final class ArrowPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
 // MARK: - Arrow View
 
 /// Draws only the upward-pointing arrow tip, positioned above the panel content.
@@ -80,7 +86,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Panel sized to content only — no extra arrow space inside
         let p = PopoverPanel(
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight),
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: true
         )
@@ -90,6 +96,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         p.backgroundColor = .clear
         p.hasShadow = true
         p.isReleasedWhenClosed = false
+        // This panel contains an editor and must receive keyboard events after
+        // activation, including when opened from another app or another Space.
+        p.becomesKeyOnlyIfNeeded = false
         p.delegate = self
 
         // Blur background with rounded corners — clips everything inside uniformly
@@ -122,7 +131,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel = p
 
         // Separate arrow window that floats above the panel, no interaction
-        let arrowWin = PopoverPanel(
+        let arrowWin = ArrowPanel(
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: arrowHeight),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
@@ -228,7 +237,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
-        panel.becomeKey()
 
         // Focus the input text view. Retry a few times because SwiftUI lays out
         // the view tree asynchronously and the panel needs to be key first.

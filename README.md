@@ -32,8 +32,8 @@ As a non-native English speaker, in your corporate life, you sometimes just need
 
 1. Download `SwiftTranslate.dmg` from the [latest release](https://github.com/philippbev/SwiftTranslate/releases/latest).
 2. Open the DMG and drag **SwiftTranslate.app** to your Applications folder.
-3. On first launch, right-click → **Open** to bypass Gatekeeper (the app is unsigned).
-4. Download the language packs you need — one-time setup, ~150–300 MB per language pair.
+3. If macOS blocks this ad-hoc signed build, allow it in **System Settings → Privacy & Security → Open Anyway**.
+4. The first-run setup prepares English and German. Start both downloads in Apple’s dialog and finish it after installation. An internet connection is needed for this setup; translation then works offline. Additional languages are available in Settings.
 
 ## Usage
 
@@ -48,7 +48,7 @@ As a non-native English speaker, in your corporate life, you sometimes just need
 
 ## Build from Source
 
-Requires **Xcode 17+** or **Swift 6.3+** (Command Line Tools).
+Requires **Xcode 26+** or Command Line Tools with **Swift 6.2+** and the **macOS 26 SDK**.
 
 ```bash
 git clone https://github.com/philippbev/SwiftTranslate.git
@@ -60,6 +60,9 @@ swift build
 # Release (universal binary)
 swift build -c release --arch arm64 --arch x86_64
 
+# Build a verified, ad-hoc signed DMG (use a new output directory)
+bash .github/scripts/package-app.sh .build/install-candidate
+
 # Run tests
 swift test
 ```
@@ -69,6 +72,8 @@ swift test
 ## Architecture
 
 State management is centralized in `AppState` (`@Observable`), injected into views via the environment. Translation sessions use Apple's `TranslationSession` API with `.translationTask()` SwiftUI modifiers. Language detection uses the `NaturalLanguage` framework with debouncing. The menu bar panel is a custom `NSPanel` subclass (`PopoverPanel`) that accepts key window status for reliable keyboard input.
+
+Translation requests wait up to two seconds for a session matching the requested language pair. Clearing the input invalidates the request so late results cannot restore cleared text. Language packs download through one sequential queue, with retry support after errors or cancellation. Pack installation is verified after Apple’s preparation dialog before marking a pair as ready. The UI shows the current pair without inventing download percentages. Tests use isolated preferences and stub sessions without downloading language packs.
 
 ```
 SwiftTranslate/
@@ -84,6 +89,10 @@ SwiftTranslate/
 │   └── Onboarding/       # OnboardingView (welcome → download → ready)
 └── Resources/            # Localizations (de, en), app icon
 ```
+
+## Installation acceptance
+
+[First-run acceptance](docs/FIRST-RUN-ACCEPTANCE.md) records the release criteria, the checks completed locally, and the remaining macOS 26 first-download check. Pull requests build and verify a universal DMG on macOS 26 with Xcode 26; the artifact is kept for seven days.
 
 ## License
 

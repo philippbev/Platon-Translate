@@ -1,54 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP=SwiftTranslate.app
-BUILD=.build/apple/Products/Release
-
-mkdir -p "$APP/Contents/MacOS"
-mkdir -p "$APP/Contents/Resources"
-
-# Main binary
-cp "$BUILD/SwiftTranslate" "$APP/Contents/MacOS/SwiftTranslate"
-
-# App resource bundle — must be copied as a whole so Bundle.module can find it
-if [ -d "$BUILD/SwiftTranslate_SwiftTranslate.bundle" ]; then
-  cp -R "$BUILD/SwiftTranslate_SwiftTranslate.bundle" \
-    "$APP/Contents/Resources/"
+if [ "$#" -ne 2 ]; then
+  echo "Usage: bash .github/scripts/bundle-app.sh BUILD_DIR OUTPUT_APP" >&2
+  exit 2
 fi
-
-# App icon — must sit directly in Contents/Resources/ (not inside the sub-bundle)
-# so macOS Finder/Dock picks it up via CFBundleIconFile
-if [ -f "$BUILD/SwiftTranslate_SwiftTranslate.bundle/Contents/Resources/AppIcon.icns" ]; then
-  cp "$BUILD/SwiftTranslate_SwiftTranslate.bundle/Contents/Resources/AppIcon.icns" \
-    "$APP/Contents/Resources/AppIcon.icns"
+build_dir="$1"
+output_app="$2"
+if [ -e "$output_app" ]; then
+  echo "Output already exists: $output_app" >&2
+  exit 1
 fi
+for resource in SwiftTranslate SwiftTranslate_SwiftTranslate.bundle KeyboardShortcuts_KeyboardShortcuts.bundle; do
+  if [ ! -e "$build_dir/$resource" ]; then
+    echo "Required build output is missing: $build_dir/$resource" >&2
+    exit 1
+  fi
+done
 
-# KeyboardShortcuts bundle (required dependency)
-if [ -d "$BUILD/KeyboardShortcuts_KeyboardShortcuts.bundle" ]; then
-  cp -R "$BUILD/KeyboardShortcuts_KeyboardShortcuts.bundle" \
-    "$APP/Contents/Resources/"
+mkdir -p "$output_app/Contents/MacOS" "$output_app/Contents/Resources"
+cp "$build_dir/SwiftTranslate" "$output_app/Contents/MacOS/SwiftTranslate"
+cp -R "$build_dir/SwiftTranslate_SwiftTranslate.bundle" "$output_app/Contents/Resources/"
+cp -R "$build_dir/KeyboardShortcuts_KeyboardShortcuts.bundle" "$output_app/Contents/Resources/"
+cp SwiftTranslate/Resources/AppIcon.icns "$output_app/Contents/Resources/"
+cp SwiftTranslate/Support/Info.plist "$output_app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$output_app/Contents/Info.plist"
+if printenv SWIFTTRANSLATE_BUILD_NUMBER >/dev/null; then
+  if [[ ! "$SWIFTTRANSLATE_BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+    echo "SWIFTTRANSLATE_BUILD_NUMBER must be numeric." >&2
+    exit 1
+  fi
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $SWIFTTRANSLATE_BUILD_NUMBER" "$output_app/Contents/Info.plist"
 fi
-
-# Info.plist
-SHORT_SHA=$(git rev-parse --short HEAD)
-cat > "$APP/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleExecutable</key><string>SwiftTranslate</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundleIdentifier</key><string>com.philippbev.SwiftTranslate</string>
-  <key>CFBundleName</key><string>SwiftTranslate</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
-  <key>CFBundleVersion</key><string>${SHORT_SHA}</string>
-  <key>LSMinimumSystemVersion</key><string>15.0</string>
-  <key>LSUIElement</key><true/>
-  <key>NSPrincipalClass</key><string>NSApplication</string>
-</dict>
-</plist>
-EOF
-
-echo "Bundle created:"
-find "$APP" -maxdepth 3
+printf 'App bundle: %s\n' "$output_app"

@@ -37,13 +37,9 @@ final class AppState {
     // MARK: Translation state
     var sourceText = ""
     var translatedText = ""
-    var sourceLang: SupportedLanguage = {
-        let stored = UserDefaults.standard.string(forKey: "sourceLang") ?? ""
-        guard let lang = SupportedLanguage.from(id: stored) else { return .english }
-        return lang
-    }() {
+    var sourceLang: SupportedLanguage = .english {
         didSet {
-            UserDefaults.standard.set(sourceLang.id, forKey: "sourceLang")
+            defaults.set(sourceLang.id, forKey: "sourceLang")
             if !SupportedLanguage.supportedPairs.contains(LangPair(sourceLang.id, targetLang.id)) {
                 targetLang = SupportedLanguage.validTargets(for: sourceLang).first ?? .german
                 targetLangManuallySet = false
@@ -51,13 +47,9 @@ final class AppState {
             refreshSessionConfig()
         }
     }
-    var targetLang: SupportedLanguage = {
-        let stored = UserDefaults.standard.string(forKey: "targetLang") ?? ""
-        guard let lang = SupportedLanguage.from(id: stored) else { return .german }
-        return lang
-    }() {
+    var targetLang: SupportedLanguage = .german {
         didSet {
-            UserDefaults.standard.set(targetLang.id, forKey: "targetLang")
+            defaults.set(targetLang.id, forKey: "targetLang")
             targetLangManuallySet = true
             refreshSessionConfig()
         }
@@ -77,30 +69,72 @@ final class AppState {
     private(set) var pendingTargetLang: SupportedLanguage = .german
     var manualLanguageSwap = false
     var detectedLang: SupportedLanguage? = nil
-    var sourceLangLocked: Bool = UserDefaults.standard.bool(forKey: "sourceLangLocked") {
-        didSet { UserDefaults.standard.set(sourceLangLocked, forKey: "sourceLangLocked") }
+    var sourceLangLocked = false {
+        didSet { defaults.set(sourceLangLocked, forKey: "sourceLangLocked") }
     }
-    var targetLangManuallySet: Bool = UserDefaults.standard.bool(forKey: "targetLangManuallySet") {
-        didSet { UserDefaults.standard.set(targetLangManuallySet, forKey: "targetLangManuallySet") }
+    var targetLangManuallySet = false {
+        didSet { defaults.set(targetLangManuallySet, forKey: "targetLangManuallySet") }
     }
 
-    // MARK: Session state (owned here so MenuBarView's struct closures can mutate via a class method)
-    /// The live TranslationSession vended by .translationTask — nil until first session arrives.
-    private(set) var activeSession: TranslationSession? = nil
-    /// Language pair the activeSession was built for.
-    private(set) var activeSessionSource: String = ""
-    private(set) var activeSessionTarget: String = ""
+    // MARK: Session state
+    private(set) var activeSession: (any TranslationServing)?
 
-    /// Called by MenuBarView's .translationTask callback when a new session is vended.
-    func sessionReady(_ session: TranslationSession) {
+    func sessionReady(_ session: any TranslationServing) {
+        guard session.sourceLanguage == sessionConfig.source,
+              session.targetLanguage == sessionConfig.target else { return }
         activeSession = session
-        activeSessionSource = sourceLang.id
-        activeSessionTarget = targetLang.id
+    }
+
+    func sessionEnded(_ session: any TranslationServing) {
+        if activeSession === session { activeSession = nil }
+    }
+
+    /// Resolves the matching session at use time, with a bounded wait after a language change.
+    func performPendingTranslation(requestID: UUID, sessionTimeout: Duration = .seconds(2)) async {
+        guard !pendingTranslationText.isEmpty, isTranslating,
+              translationRequestID == requestID else { return }
+        defer {
+            if Task.isCancelled && translationRequestID == requestID { isTranslating = false }
+        }
+        let text = pendingTranslationText
+        let source = Locale.Language(identifier: pendingSourceLang.id)
+        let target = Locale.Language(identifier: pendingTargetLang.id)
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: sessionTimeout)
+
+        while !Task.isCancelled && translationRequestID == requestID && isTranslating {
+            if let session = activeSession,
+               session.sourceLanguage == source, session.targetLanguage == target {
+                do {
+                    let result = try await session.translateText(text)
+                    guard !Task.isCancelled, translationRequestID == requestID,
+                          isTranslating else { return }
+                    translationDidFinish(result)
+                } catch {
+                    guard !Task.isCancelled, translationRequestID == requestID,
+                          isTranslating else { return }
+                    translationDidFail(error)
+                }
+                return
+            }
+            if clock.now >= deadline {
+                translationSessionUnavailable()
+                return
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(50))
+            } catch {
+                break
+            }
+        }
+        if translationRequestID == requestID { isTranslating = false }
     }
 
     // MARK: Download state
     var downloadStatus: DownloadStatus = .idle
-    var prepareConfig: TranslationSession.Configuration? = nil
+    private(set) var prepareConfig: TranslationSession.Configuration? = nil
+    private(set) var downloadRequestID = UUID()
+    private var preparingDownloadRequestID: UUID?
     /// Per-pair pack status — populated by verifyLanguagePacks() and download flow
     var packStatus: [LangPair: PackStatus] = [:]
     /// Current download queue (pairs to download in order)
@@ -114,6 +148,7 @@ final class AppState {
     // MARK: Services
     let detector: any LanguageDetecting
     let history: any HistoryStoring
+    private let packChecker: any LanguagePackChecking
     private static let detectionDebounceMs: Int = 300
     private static let autoTranslateDebounceMs: Int = 800
     private static let retriggerDebounceMs: Int = 300
@@ -130,49 +165,61 @@ final class AppState {
     static let maxInputLength = 5_000
 
     // MARK: Settings
-    var autoTranslateOnPaste: Bool = {
-        let key = "autoTranslateOnPaste"
-        if UserDefaults.standard.object(forKey: key) == nil { return true }
-        return UserDefaults.standard.bool(forKey: key)
-    }() {
-        didSet { UserDefaults.standard.set(autoTranslateOnPaste, forKey: "autoTranslateOnPaste") }
+    var autoTranslateOnPaste: Bool = true {
+        didSet { defaults.set(autoTranslateOnPaste, forKey: "autoTranslateOnPaste") }
     }
 
-    var autoTranslateWhileTyping: Bool = UserDefaults.standard.bool(forKey: "autoTranslateWhileTyping") {
-        didSet { UserDefaults.standard.set(autoTranslateWhileTyping, forKey: "autoTranslateWhileTyping") }
+    var autoTranslateWhileTyping = false {
+        didSet { defaults.set(autoTranslateWhileTyping, forKey: "autoTranslateWhileTyping") }
     }
 
-    var copyResultToClipboard: Bool = {
-        let key = "copyResultToClipboard"
-        if UserDefaults.standard.object(forKey: key) == nil { return true }
-        return UserDefaults.standard.bool(forKey: key)
-    }() {
-        didSet { UserDefaults.standard.set(copyResultToClipboard, forKey: "copyResultToClipboard") }
+    var copyResultToClipboard: Bool = true {
+        didSet { defaults.set(copyResultToClipboard, forKey: "copyResultToClipboard") }
     }
 
-    var onboardingCompleted: Bool = OnboardingStore.shared.hasCompleted {
-        didSet { OnboardingStore.shared.hasCompleted = onboardingCompleted }
+    var onboardingCompleted = false {
+        didSet { OnboardingStore(defaults: defaults).hasCompleted = onboardingCompleted }
     }
 
+
+    private let defaults: UserDefaults
 
     init(detector: any LanguageDetecting = LanguageDetector(),
-         history: (any HistoryStoring)? = nil) {
+         history: (any HistoryStoring)? = nil,
+         packChecker: (any LanguagePackChecking)? = nil,
+         defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.detector = detector
-        self.history = history ?? HistoryStore()
-        // Initialise sessionConfig for the stored source/target pair.
-        let src = UserDefaults.standard.string(forKey: "sourceLang") ?? "en"
-        let tgt = UserDefaults.standard.string(forKey: "targetLang") ?? "de"
+        self.history = history ?? HistoryStore(defaults: defaults)
+        self.packChecker = packChecker ?? LanguagePackChecker()
+        let source = SupportedLanguage.from(id: defaults.string(forKey: "sourceLang") ?? "en") ?? .english
+        let storedTarget = SupportedLanguage.from(id: defaults.string(forKey: "targetLang") ?? "de") ?? .german
+        let target = SupportedLanguage.validTargets(for: source).contains(storedTarget)
+            ? storedTarget : SupportedLanguage.validTargets(for: source)[0]
+        self.sourceLang = source
+        self.targetLang = target
+        self.sourceLangLocked = defaults.bool(forKey: "sourceLangLocked")
+        self.targetLangManuallySet = defaults.bool(forKey: "targetLangManuallySet")
+        self.autoTranslateOnPaste = defaults.object(forKey: "autoTranslateOnPaste") == nil
+            || defaults.bool(forKey: "autoTranslateOnPaste")
+        self.autoTranslateWhileTyping = defaults.bool(forKey: "autoTranslateWhileTyping")
+        self.copyResultToClipboard = defaults.object(forKey: "copyResultToClipboard") == nil
+            || defaults.bool(forKey: "copyResultToClipboard")
+        self.onboardingCompleted = OnboardingStore(defaults: defaults).hasCompleted
         self.sessionConfig = TranslationSession.Configuration(
-            source: Locale.Language(identifier: src),
-            target: Locale.Language(identifier: tgt)
+            source: Locale.Language(identifier: source.id),
+            target: Locale.Language(identifier: target.id)
         )
     }
 
     private func refreshSessionConfig() {
-        sessionConfig = TranslationSession.Configuration(
+        let config = TranslationSession.Configuration(
             source: Locale.Language(identifier: sourceLang.id),
             target: Locale.Language(identifier: targetLang.id)
         )
+        guard sessionConfig != config else { return }
+        activeSession = nil
+        sessionConfig = config
     }
 
     /// Core pairs downloaded during onboarding — EN↔DE only.
@@ -182,19 +229,25 @@ final class AppState {
 
     /// Onboarding download: checks and downloads EN↔DE only.
     func startDownload() async {
+        guard !isDownloading else { return }
+        downloadRequestID = UUID()
         downloadStatus = .checkingAvailability
+        downloadQueue = []
+        downloadQueueIndex = 0
         downloadProgress = 0
         downloadedPairsInCurrentSession = []
 
-        let availability = LanguageAvailability()
+        let requestID = downloadRequestID
         var missing: [LangPair] = []
         for pair in AppState.corePairs {
-            let status = await availability.status(
-                from: Locale.Language(identifier: pair.source),
-                to: Locale.Language(identifier: pair.target)
-            )
-            packStatus[pair] = status == .installed ? .installed : .notInstalled
-            if status != .installed { missing.append(pair) }
+            let installed = await packChecker.isInstalled(pair)
+            guard downloadRequestID == requestID else { return }
+            guard !Task.isCancelled else {
+                downloadStatus = .idle
+                return
+            }
+            packStatus[pair] = installed ? .installed : .notInstalled
+            if !installed { missing.append(pair) }
         }
 
         logger.debug("[Download] \(missing.count) core pairs need downloading")
@@ -211,6 +264,8 @@ final class AppState {
 
     /// Called by OnboardingView / SettingsView after the current pair's prepareTranslation() completes.
     func pairReady(_ pair: LangPair) {
+        guard case .downloading(let currentPair) = downloadStatus,
+              currentPair == pair else { return }
         guard downloadedPairsInCurrentSession.insert(pair).inserted else {
             logger.debug("[Download] Pair \(pair.key) already signalled — ignoring duplicate")
             return
@@ -232,15 +287,15 @@ final class AppState {
     func finishDownload() {
         downloadProgress = 1.0
         downloadStatus = .ready
-        prepareConfig?.invalidate()
+        downloadRequestID = UUID()
         prepareConfig = nil
         downloadedPairsInCurrentSession = []
-        onboardingCompleted = true
     }
 
     func downloadFailed(_ error: Error) {
+        if case .downloading(let pair) = downloadStatus { packStatus[pair] = .failed }
         downloadStatus = .failed(error.localizedDescription)
-        prepareConfig?.invalidate()
+        downloadRequestID = UUID()
         prepareConfig = nil
         downloadedPairsInCurrentSession = []
     }
@@ -250,6 +305,7 @@ final class AppState {
         let pair = downloadQueue[downloadQueueIndex]
         packStatus[pair] = .downloading
         downloadStatus = .downloading(pair: pair)
+        downloadRequestID = UUID()
         prepareConfig = TranslationSession.Configuration(
             source: Locale.Language(identifier: pair.source),
             target: Locale.Language(identifier: pair.target)
@@ -259,9 +315,69 @@ final class AppState {
 
     /// Download a single bidirectional pair from Settings (bypasses availability check).
     func downloadSinglePair(_ pair: LangPair) {
+        guard !isDownloading else { return }
+        downloadProgress = 0
+        downloadedPairsInCurrentSession = []
         downloadQueue = [LangPair(pair.source, pair.target), LangPair(pair.target, pair.source)]
         downloadQueueIndex = 0
         triggerNextDownload()
+    }
+
+    var isDownloading: Bool {
+        switch downloadStatus {
+        case .checkingAvailability, .downloading: return true
+        default: return false
+        }
+    }
+
+    /// A single owner prepares each pair; stale or cancelled callbacks cannot advance the queue.
+    func prepareDownload(using session: any TranslationServing) async {
+        guard case .downloading(let pair) = downloadStatus,
+              session.sourceLanguage == Locale.Language(identifier: pair.source),
+              session.targetLanguage == Locale.Language(identifier: pair.target) else { return }
+        let requestID = downloadRequestID
+        guard preparingDownloadRequestID != requestID else { return }
+        preparingDownloadRequestID = requestID
+        defer {
+            if preparingDownloadRequestID == requestID { preparingDownloadRequestID = nil }
+        }
+        do {
+            try await session.prepareTranslation()
+            guard downloadRequestID == requestID else { return }
+            if Task.isCancelled {
+                cancelDownload(pair: pair)
+                return
+            }
+            let installed = await packChecker.isInstalled(pair)
+            guard downloadRequestID == requestID else { return }
+            if Task.isCancelled {
+                cancelDownload(pair: pair)
+                return
+            }
+            guard installed else {
+                downloadFailed(NSError(
+                    domain: "com.philippbev.SwiftTranslate", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: L("download.incomplete")]
+                ))
+                return
+            }
+            pairReady(pair)
+        } catch {
+            guard downloadRequestID == requestID else { return }
+            if Task.isCancelled || error is CancellationError {
+                cancelDownload(pair: pair)
+                return
+            }
+            downloadFailed(error)
+        }
+    }
+
+    private func cancelDownload(pair: LangPair) {
+        packStatus[pair] = .notInstalled
+        downloadStatus = .idle
+        downloadRequestID = UUID()
+        prepareConfig = nil
+        downloadedPairsInCurrentSession = []
     }
 
     // MARK: - Translation
@@ -407,8 +523,8 @@ final class AppState {
         isTranslating = false
     }
 
-    func translationDidFailWithPackMissing() {
-        errorMessage = L("error.pack.missing")
+    func translationSessionUnavailable() {
+        errorMessage = L("error.session.unavailable")
         isTranslating = false
     }
 
@@ -434,6 +550,9 @@ final class AppState {
         autoTranslateDebounceTask?.cancel()
         activeTranslateTask?.cancel()
         copiedHideTask?.cancel()
+        translationRequestID = UUID()
+        pendingTranslationText = ""
+        detectedLang = nil
         sourceText = ""
         translatedText = ""
         errorMessage = nil
@@ -460,13 +579,11 @@ final class AppState {
     /// Called on app launch — checks core pairs only (EN↔DE).
     /// Re-triggers onboarding if core packs are missing.
     func verifyLanguagePacks() async {
-        let availability = LanguageAvailability()
+        let requestID = downloadRequestID
         for pair in AppState.corePairs {
-            let status = await availability.status(
-                from: Locale.Language(identifier: pair.source),
-                to: Locale.Language(identifier: pair.target)
-            )
-            packStatus[pair] = status == .installed ? .installed : .notInstalled
+            let installed = await packChecker.isInstalled(pair)
+            guard !Task.isCancelled, downloadRequestID == requestID else { return }
+            packStatus[pair] = installed ? .installed : .notInstalled
         }
         let coreInstalled = packStatus[LangPair("en", "de")] == .installed &&
                             packStatus[LangPair("de", "en")] == .installed
@@ -477,13 +594,14 @@ final class AppState {
 
     /// Called from Settings to refresh status of all language pairs.
     func refreshAllPackStatus() async {
-        let availability = LanguageAvailability()
         for pair in SupportedLanguage.supportedPairs {
-            let status = await availability.status(
-                from: Locale.Language(identifier: pair.source),
-                to: Locale.Language(identifier: pair.target)
-            )
-            packStatus[pair] = status == .installed ? .installed : .notInstalled
+            let previousStatus = packStatus[pair]
+            guard previousStatus != .downloading else { continue }
+            let installed = await packChecker.isInstalled(pair)
+            guard !Task.isCancelled else { return }
+            // A download may complete while Apple's status query is in flight.
+            guard packStatus[pair] == previousStatus else { continue }
+            packStatus[pair] = installed ? .installed : .notInstalled
         }
     }
 }

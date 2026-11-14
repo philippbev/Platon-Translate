@@ -45,11 +45,8 @@ struct MultilineTextField: NSViewRepresentable {
         tv.onPaste = { context.coordinator.parent.onPaste?() }
         context.coordinator.parent = self
 
-        // Skip update while the user is actively editing this field —
-        // programmatic writes would fight with in-progress user input.
-        // Exception: always honour a programmatic clear (text == "").
-        guard !context.coordinator.isEditing || text.isEmpty else { return }
-
+        // The binding reflects native edits already. A different value is a
+        // programmatic change (swap or history selection), even while focused.
         if tv.string != text {
             tv.string = text
             tv.needsDisplay = true
@@ -60,28 +57,12 @@ struct MultilineTextField: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MultilineTextField
-        var isEditing = false
 
         init(_ parent: MultilineTextField) { self.parent = parent }
 
-        func textDidBeginEditing(_ notification: Notification) {
-            isEditing = true
-        }
-
         func textDidChange(_ notification: Notification) {
             guard let tv = notification.object as? NSTextView else { return }
-            isEditing = true
             parent.text = tv.string
-        }
-
-        func textDidEndEditing(_ notification: Notification) {
-            isEditing = false
-        }
-
-        // NSTextView loses focus when window resigns key
-        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-            isEditing = true
-            return true
         }
     }
 }
@@ -99,7 +80,11 @@ final class PlaceholderTextView: NSTextView {
         onPaste?()
     }
 
-    override var acceptsFirstResponder: Bool { isEditable }
+    override var acceptsFirstResponder: Bool { isSelectable }
+
+    override var needsPanelToBecomeKey: Bool { isEditable }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
@@ -110,9 +95,6 @@ final class PlaceholderTextView: NSTextView {
     override func resignFirstResponder() -> Bool {
         let result = super.resignFirstResponder()
         needsDisplay = true
-        if let coordinator = delegate as? MultilineTextField.Coordinator {
-            coordinator.isEditing = false
-        }
         return result
     }
 
@@ -138,10 +120,16 @@ extension NSTextView {
         let sv = NSScrollView()
         sv.hasVerticalScroller = true
         sv.autohidesScrollers = true
-        let tv = PlaceholderTextView()
+        let tv = PlaceholderTextView(frame: sv.contentView.bounds)
+        tv.minSize = NSSize(width: 0, height: sv.contentView.bounds.height)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                            height: CGFloat.greatestFiniteMagnitude)
         tv.autoresizingMask = [.width]
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
+        tv.textContainer?.containerSize = NSSize(width: sv.contentView.bounds.width,
+                                                height: CGFloat.greatestFiniteMagnitude)
+        tv.textContainer?.widthTracksTextView = true
         sv.documentView = tv
         return sv
     }
