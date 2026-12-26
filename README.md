@@ -6,7 +6,10 @@ If you work in English but think in another language, you know the moment: the s
 
 Platon Translate sits in the Mac menu bar for exactly this. Press a shortcut, start typing, and the translation appears next to your text. Press the shortcut again and it's gone.
 
-<img src="screenshots/translate-light.png" width="688" alt="A German sentence on the left, its English translation on the right. The word meeting was corrected, and the app offers to remember it for Termin." />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/nutshell-dark.png" />
+  <img src="screenshots/nutshell-light.png" width="688" alt="The app in a nutshell: In einer Nussschale on the left, In a nutshell on the right" />
+</picture>
 
 Your text stays on your Mac. The translation comes from Gemma 4, a language model that runs locally, or from Apple's built-in translation if you don't want to set up a model. You don't need an account.
 
@@ -20,6 +23,8 @@ So you can teach it. The translation on the right isn't just output, you can edi
 2. A moment later, the app asks below the text: "Translate *Termin* as meeting from now on?" It finds the German word on its own. If it picked the wrong one, click it and type the right one.
 3. Choose **Remember**, or **No** if the change was only meant for this one sentence.
 
+<img src="screenshots/remember-word.png" width="688" alt="A German sentence on the left, its English translation on the right. The word meeting was corrected, and the app offers to remember it for Termin." />
+
 It asks when you swap a word or a short phrase of up to three words. If you rewrite the whole sentence, it stays quiet. If the app copies results for you, the clipboard gets your corrected version too.
 
 From then on, Platon Translate uses your word when the sentence is about work, and leaves the dentist alone. Your words are listed in the settings under **Words**, where you can change or delete them. All of this needs Gemma, because Apple's translation can't be taught.
@@ -29,8 +34,6 @@ From then on, Platon Translate uses your word when the sentence is about work, a
 It translates between English and German, French, Spanish, Italian, Portuguese, Dutch, Japanese and Chinese, and recognizes the language you type in. If you like, the result goes straight to the clipboard. The last 50 translations are kept in a history, in case you need one again.
 
 Gemma takes about 5 GB of memory. When you need that for something else, right-click the menu bar icon and unload it. Apple's translation takes over until you load it again.
-
-<img src="screenshots/translate-dark.png" width="688" alt="The same window in dark mode" />
 
 The interface comes in English and German. The pictures show the German one.
 

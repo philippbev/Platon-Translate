@@ -16,6 +16,7 @@ enum Snapshots {
     private static var openWindow: NSWindow?
 
     private static let word = ("Vorschlag", "Suggestion")
+    private static let nutshell = ("In einer Nussschale", "In a nutshell")
     private static let sentence = ("Können wir den Termin auf Freitag verschieben?", "Can we move the appointment to Friday?")
     private static let mail = (
         "Hallo zusammen,\n\nanbei die Zusammenfassung von gestern. Den Zeitplan habe ich angepasst, der Testlauf beginnt jetzt am 12. März. Falls ich etwas vergessen habe, sagt gerne Bescheid.\n\nViele Grüße\nAnna",
@@ -62,6 +63,7 @@ enum Snapshots {
                 }
             }
             try await panel("01_wort_\(scheme)") { fill($0, word) }
+            try await panel("00_nussschale_\(scheme)") { fill($0, nutshell) }
             try await panel("02_satz_\(scheme)") { fill($0, sentence) }
             try await panel("03_mail_\(scheme)") { fill($0, mail) }
             try await panel("04_korrektur_\(scheme)") { state in
