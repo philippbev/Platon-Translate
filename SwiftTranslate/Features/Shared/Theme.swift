@@ -166,3 +166,11 @@ private struct InkSwitch: View {
             .quickAnimation(value: isOn)
     }
 }
+
+extension NSText {
+    /// For single-line fields: the system writes white on its light gray selection, which it makes from the accent color.
+    func withReadableSelection() -> NSText {
+        (self as? NSTextView)?.selectedTextAttributes = [.backgroundColor: Theme.highlight, .foregroundColor: Theme.ink]
+        return self
+    }
+}

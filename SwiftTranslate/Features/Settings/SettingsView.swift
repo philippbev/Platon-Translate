@@ -24,7 +24,7 @@ extension NSWindow {
         add(L("settings.tab.general"), "gearshape", GeneralSettings())
         add(L("settings.tab.words"), "character.book.closed", WordSettings())
         add(L("settings.tab.model"), "cpu", ModelSettings())
-        let window = NSWindow(contentViewController: tabs)
+        let window = SettingsWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference
         window.backgroundColor = Theme.panel
@@ -311,5 +311,11 @@ private struct LangPackRow: View {
 
     private func downloadPair() async {
         state.downloadSinglePair(forwardPair)
+    }
+}
+
+private final class SettingsWindow: NSWindow {
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        super.fieldEditor(createFlag, for: object)?.withReadableSelection()
     }
 }

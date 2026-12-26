@@ -30,6 +30,10 @@ final class PopoverPanel: NSPanel {
         title = AppVariant.name
     }
 
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        super.fieldEditor(createFlag, for: object)?.withReadableSelection()
+    }
+
     func setContent(_ content: some View) {
         let bounds = NSRect(origin: .zero, size: frame.size)
         // The material of system menus and popovers. It respects "Reduce transparency" and

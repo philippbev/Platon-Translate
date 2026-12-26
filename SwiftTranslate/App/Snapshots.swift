@@ -116,6 +116,7 @@ enum Snapshots {
         try await panel("13_kopiert") { fill($0, sentence); $0.copyResult() }
         if isWanted("check") { try await check() }
         if ProcessInfo.processInfo.environment["SNAPSHOT_ONLY"] == "menu" { try menus() }
+        if ProcessInfo.processInfo.environment["SNAPSHOT_ONLY"] == "focus" { try await focusRing() }
         for font in TextFont.allCases {
             try await panel("schrift_satz_\(font.rawValue)") { $0.textFont = font; fill($0, sentence) }
             try await panel("schrift_mail_\(font.rawValue)") { $0.textFont = font; fill($0, mail) }
@@ -203,6 +204,27 @@ enum Snapshots {
         }
         report("Größe folgt weich (\(heights.count) Zwischenschritte), obere Kante fest", isFixed && heights.count > 3)
         report("Test-App blieb im Hintergrund", !NSApp.isActive)
+    }
+
+    // MARK: - Focus
+
+    /// The active shortcut field with the system's focus ring. It takes the focus meanwhile, so only on a quiet Mac.
+    private static func focusRing() async throws {
+        let window = NSWindow.settings(state: try await makeState(isSetUp: true))
+        window.setFrameTopLeftPoint(NSPoint(x: backdrop.frame.midX - window.frame.width / 2, y: backdrop.frame.maxY - margin))
+        for scheme in ["hell", "dunkel"] {
+            NSApp.appearance = NSAppearance(named: scheme == "hell" ? .aqua : .darkAqua)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(500)) // The field refuses the focus right after opening
+            window.makeFirstResponder(window.contentView.flatMap(searchField))
+            try await capture(window, "19_fokusring_\(scheme)")
+            print("key \(window.isKeyWindow), active \(NSApp.isActive), focus \(window.firstResponder.map { String(describing: type(of: $0)) } ?? "none")")
+        }
+    }
+
+    private static func searchField(in view: NSView) -> NSSearchField? {
+        view as? NSSearchField ?? view.subviews.lazy.compactMap(searchField).first
     }
 
     // MARK: - Menus
@@ -334,6 +356,8 @@ enum Snapshots {
             window.setFrameTopLeftPoint(NSPoint(x: backdrop.frame.minX + (backdrop.frame.width - window.frame.width) / 2,
                                                 y: backdrop.frame.maxY - margin))
             show(window)
+            // With the shortcut field active, as after opening
+            if index == 0 { try await capture(window, "18_kuerzelfeld_\(scheme)") }
             print("focus: \(window.firstResponder.map { String(describing: type(of: $0)) } ?? "none")")
             window.makeFirstResponder(nil)
             try await capture(window, "06_einstellungen_\(index + 1)_\(tab)_\(scheme)")
