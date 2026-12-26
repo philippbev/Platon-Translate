@@ -9,9 +9,18 @@ if [ -e "$output_dir" ]; then
   echo "Output already exists: $output_dir" >&2
   exit 1
 fi
-swift build -c release --arch arm64 --arch x86_64
-build_dir=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
-mkdir -p "$output_dir"
+# Building both architectures in one call would compile MLX's Metal shaders, and that build cannot
+# find the separately installed Metal toolchain. Like bundle-prototype.sh, build natively instead.
+# The package therefore has no MLX Metal library yet: Gemma does not run in it, only Apple's translation.
+mkdir -p "$output_dir/universal"
+for arch in arm64 x86_64; do
+  swift build -c release --build-system native --arch "$arch"
+done
+arm_dir=$(swift build -c release --build-system native --arch arm64 --show-bin-path)
+intel_dir=$(swift build -c release --build-system native --arch x86_64 --show-bin-path)
+build_dir="$output_dir/universal"
+lipo -create "$arm_dir/SwiftTranslate" "$intel_dir/SwiftTranslate" -output "$build_dir/SwiftTranslate"
+cp -R "$arm_dir/SwiftTranslate_SwiftTranslate.bundle" "$arm_dir/KeyboardShortcuts_KeyboardShortcuts.bundle" "$build_dir/"
 bash .github/scripts/bundle-app.sh "$build_dir" "$output_dir/SwiftTranslate.app"
 codesign --deep --force --sign - --entitlements SwiftTranslate/Support/SwiftTranslate.entitlements "$output_dir/SwiftTranslate.app"
 bash .github/scripts/verify-app.sh "$output_dir/SwiftTranslate.app" --universal

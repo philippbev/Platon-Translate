@@ -18,10 +18,6 @@ jobs:
         with:
           xcode-version: '26'
 
-      # MLX compiles its Metal shaders, and Xcode 26 no longer includes the compiler for them.
-      - name: Install Metal toolchain
-        run: xcodebuild -downloadComponent MetalToolchain
-
       - name: Run tests
         run: swift test
 
