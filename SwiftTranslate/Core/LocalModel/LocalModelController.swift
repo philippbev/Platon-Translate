@@ -16,11 +16,16 @@ final class LocalModelController: TextTranslating, SourceWordFinding {
 
     private(set) var status: Status = .notConfigured
     private(set) var folderName: String?
+    /// "Later" in the setup step. Reset once a model has been loaded.
+    private(set) var setupSkipped: Bool
+    /// Whether the panel should ask for the model folder before anything else.
+    var needsSetup: Bool { !setupSkipped && (status == .notConfigured || status == .failed) }
     private var pipeline: LocalTranslationPipeline?
     private var loadTask: Task<Void, Never>?
     private let defaults: UserDefaults
     private let loader: Loader
     private let bookmarkKey = "localModelBookmark"
+    private let skippedKey = "localModelSetupSkipped"
 
     let engine = TranslationEngine.gemma
     var isAvailable: Bool { status == .ready }
@@ -29,6 +34,7 @@ final class LocalModelController: TextTranslating, SourceWordFinding {
          loader: @escaping Loader = { try await GemmaRuntime.load(from: $0) }) {
         self.defaults = defaults
         self.loader = loader
+        self.setupSkipped = defaults.bool(forKey: skippedKey)
     }
 
     func loadSavedModel() {
@@ -81,12 +87,20 @@ final class LocalModelController: TextTranslating, SourceWordFinding {
                 }
                 pipeline = LocalTranslationPipeline(generator: generator)
                 status = .ready
+                setSetupSkipped(false)
             } catch {
                 guard !Task.isCancelled else { return }
                 logger.error("Loading the local model failed: \(error, privacy: .public)")
                 status = .failed
             }
         }
+    }
+
+    func skipSetup() { setSetupSkipped(true) }
+
+    private func setSetupSkipped(_ skipped: Bool) {
+        setupSkipped = skipped
+        defaults.set(skipped, forKey: skippedKey)
     }
 
     func waitUntilLoaded() async { await loadTask?.value }

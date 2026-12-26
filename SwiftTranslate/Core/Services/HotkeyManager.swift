@@ -2,7 +2,7 @@ import AppKit
 import KeyboardShortcuts
 
 extension KeyboardShortcuts.Name {
-    static let openTranslator = Self("openTranslator", initial: .init(.t, modifiers: [.option, .shift]))
+    static let openTranslator = Self("openTranslator", initial: .init(AppVariant.isPrototype ? .g : .t, modifiers: [.option, .shift]))
 }
 
 @MainActor

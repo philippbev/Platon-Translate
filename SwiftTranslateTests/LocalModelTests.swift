@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import SwiftTranslate
@@ -201,6 +202,95 @@ struct EngineTests {
         state.dismissSuggestion()
         #expect(state.suggestion == nil)
         #expect(state.preferences.preferences.isEmpty)
+    }
+}
+
+@MainActor
+@Suite("Setup and clipboard")
+struct SetupAndClipboardTests {
+    private struct Generator: TextGenerating {
+        func generate(instruction: String, content: String) async throws -> String { "x" }
+    }
+    let preferences = TestDefaults()
+    let pasteboard = NSPasteboard.withUniqueName()
+
+    private func modelFolder(type: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try Data("{\"model_type\":\"\(type)\"}".utf8).write(to: url.appending(path: "config.json"))
+        return url
+    }
+
+    @Test("Ohne Modell ist die Einrichtung nötig, „Später“ bleibt gespeichert")
+    func setupCanBeSkipped() {
+        let model = LocalModelController(defaults: preferences.store)
+        #expect(model.needsSetup)
+        model.skipSetup()
+        #expect(!model.needsSetup)
+        #expect(!LocalModelController(defaults: preferences.store).needsSetup)
+    }
+
+    @Test("Falscher Ordner fragt erneut, passender beendet die Einrichtung")
+    func folderDecidesSetup() async throws {
+        let model = LocalModelController(defaults: preferences.store, loader: { _ in Generator() })
+        model.load(try modelFolder(type: "llama"), saveBookmark: false)
+        await model.waitUntilLoaded()
+        #expect(model.status == .failed)
+        #expect(model.needsSetup)
+        model.load(try modelFolder(type: "gemma4"), saveBookmark: false)
+        #expect(!model.needsSetup)
+        await model.waitUntilLoaded()
+        #expect(model.status == .ready)
+    }
+
+    @Test("Offene Sprachpakete oder ein fehlendes Modell öffnen die Einrichtung")
+    func needsSetup() {
+        let state = AppState(packChecker: InstalledPacks(), defaults: preferences.store, pasteboard: pasteboard)
+        #expect(state.needsSetup)
+        state.onboardingCompleted = true
+        #expect(state.needsSetup)
+        state.localModel.skipSetup()
+        #expect(!state.needsSetup)
+    }
+
+    private func translated() async throws -> AppState {
+        let state = AppState(detector: NoDetection(), packChecker: InstalledPacks(), localTranslator: StubLocal(),
+                             defaults: preferences.store, pasteboard: pasteboard)
+        state.sourceText = "Hallo"
+        state.translate()
+        while state.pendingTranslationText != "Hallo" { await Task.yield() }
+        await state.performPendingTranslation(requestID: state.translationRequestID)
+        return state
+    }
+
+    @Test("Korrigierte Fassung ersetzt die kopierte Übersetzung")
+    func correctionIsCopied() async throws {
+        let state = try await translated()
+        #expect(pasteboard.string(forType: .string) == "local")
+        state.resultEdited("local one")
+        state.resultEdited("local two")
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(pasteboard.string(forType: .string) == "local two")
+    }
+
+    @Test("Inzwischen Kopiertes wird nicht überschrieben")
+    func foreignClipboardIsKept() async throws {
+        let state = try await translated()
+        pasteboard.clearContents()
+        pasteboard.setString("fremd", forType: .string)
+        state.resultEdited("local two")
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(pasteboard.string(forType: .string) == "fremd")
+    }
+
+    @Test("Ausgeschaltetes Kopieren gilt auch für Korrekturen")
+    func disabledCopyIsRespected() async throws {
+        preferences.store.set(false, forKey: "copyResultToClipboard")
+        let before = pasteboard.changeCount
+        let state = try await translated()
+        state.resultEdited("local two")
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(pasteboard.changeCount == before)
     }
 }
 

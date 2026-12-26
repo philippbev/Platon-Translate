@@ -195,6 +195,11 @@ final class AppState {
     private var activeTranslateTask: Task<Void, Never>?
     private var copiedHideTask: Task<Void, Never>?
     private var correctionTask: Task<Void, Never>?
+    private var clipboardTask: Task<Void, Never>?
+    private let pasteboard: NSPasteboard
+    /// State of the clipboard after the current result was copied; nil if it was not copied.
+    private var copiedChangeCount: Int?
+    private static let clipboardDebounceMs: Int = 300
     private var translationCache: [String: String] = [:]
     private var translationCacheOrder: [String] = []
     private let translationCacheLimit = 50
@@ -213,6 +218,9 @@ final class AppState {
         didSet { defaults.set(copyResultToClipboard, forKey: "copyResultToClipboard") }
     }
 
+    /// Language packs or the local model still need the user's attention.
+    var needsSetup: Bool { !onboardingCompleted || localModel.needsSetup }
+
     var onboardingCompleted = false {
         didSet { OnboardingStore(defaults: defaults).hasCompleted = onboardingCompleted }
     }
@@ -224,8 +232,10 @@ final class AppState {
          history: (any HistoryStoring)? = nil,
          packChecker: (any LanguagePackChecking)? = nil,
          localTranslator: (any TextTranslating & SourceWordFinding)? = nil,
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard,
+         pasteboard: NSPasteboard = .general) {
         self.defaults = defaults
+        self.pasteboard = pasteboard
         let localModel = LocalModelController(defaults: defaults)
         self.localModel = localModel
         self.localTranslator = localTranslator ?? localModel
@@ -439,6 +449,7 @@ final class AppState {
         isTranslating = true
         textInTranslation = text
         dismissSuggestion()
+        copiedChangeCount = nil
         errorMessage = nil
         showCopied = false
         copiedHideTask?.cancel()
@@ -662,6 +673,11 @@ final class AppState {
         translatedText = text
         dismissSuggestion()
         guard let lastResult, !isTranslating else { return }
+        clipboardTask = Task {
+            try? await Task.sleep(for: .milliseconds(AppState.clipboardDebounceMs))
+            guard !Task.isCancelled else { return }
+            copyCorrection(text)
+        }
         correctionTask = Task {
             try? await Task.sleep(for: .milliseconds(AppState.correctionDebounceMs))
             guard !Task.isCancelled else { return }
@@ -690,7 +706,15 @@ final class AppState {
         self.suggestion = nil
     }
 
+    /// Replaces the copied result with its corrected version, unless something else was copied since.
+    private func copyCorrection(_ text: String) {
+        guard copyResultToClipboard, let copiedChangeCount,
+              pasteboard.changeCount == copiedChangeCount else { return }
+        writeToClipboard(text)
+    }
+
     func dismissSuggestion() {
+        clipboardTask?.cancel()
         correctionTask?.cancel()
         suggestion = nil
     }
@@ -699,8 +723,9 @@ final class AppState {
 
     private func writeToClipboard(_ text: String) {
         guard !text.isEmpty, text.count <= AppState.maxInputLength else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        copiedChangeCount = pasteboard.changeCount
     }
 
     private func userFacingMessage(for error: Error) -> String {

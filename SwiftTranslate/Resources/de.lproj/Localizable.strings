@@ -99,13 +99,17 @@
 "model.choose" = "Modell wählen…";
 "model.choose.message" = "Wähle den Ordner „gemma-4-E4B-it-MLX-4bit“ von LM Studio.";
 "model.choose.confirm" = "Verwenden";
+"model.setup.title" = "Gemma einrichten";
+"model.setup.subtitle" = "Wähle einmal den Modellordner von LM Studio. Danach übersetzt Gemma direkt auf diesem Mac.";
+"model.setup.failed" = "Das Modell konnte nicht geladen werden. Wähle den Ordner „gemma-4-E4B-it-MLX-4bit“ erneut.";
+"model.setup.later" = "Später, erst mal mit Apple";
 "engine.gemma.help" = "Mit Gemma auf diesem Mac übersetzt";
 "engine.apple.help" = "Mit Apple Translation übersetzt, ohne Wortvorlieben";
 
 // MARK: - Word Preferences
 "settings.preferences" = "Wortvorlieben";
 "preference.empty" = "Noch keine. Ändere ein Wort in einer Übersetzung, um es dir zu merken.";
-"preference.remember" = "Merken:";
+"preference.remember" = "Merken";
 "preference.source" = "Ausgangswort";
 "preference.replaced" = "Statt";
 "preference.preferred" = "Bevorzugt";

@@ -6,8 +6,18 @@ struct MenuBarView: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        Group {
-            if state.onboardingCompleted {
+        VStack(spacing: 0) {
+            if AppVariant.isPrototype {
+                Text(AppVariant.name)
+                    .font(.caption).fontWeight(.semibold)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 3)
+                    .background(.purple)
+            }
+            if state.localModel.needsSetup {
+                ModelSetupView()
+            } else if state.onboardingCompleted {
                 TranslatorView()
                     .translationTask(state.sessionConfig) { @MainActor session in
                         state.sessionReady(session)
@@ -21,9 +31,53 @@ struct MenuBarView: View {
                     }
             } else {
                 OnboardingView()
+                    .frame(maxHeight: .infinity)
+                    .onAppear { AppDelegate.shared?.setPanelHeight(AppDelegate.onboardingPanelHeight) }
+                    .onDisappear { AppDelegate.shared?.setPanelHeight(AppDelegate.defaultPanelHeight) }
             }
         }
         .frame(width: 340)
+    }
+}
+
+// MARK: - Model Setup
+
+@available(macOS 26.0, *)
+struct ModelSetupView: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "cpu")
+                .font(.system(size: 48, weight: .light))
+                .foregroundStyle(.blue)
+            Text(L("model.setup.title"))
+                .font(.title2).fontWeight(.bold)
+            Text(L("model.setup.subtitle"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if state.localModel.status == .failed {
+                Text(L("model.setup.failed"))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+            Button(L("model.setup.later")) { state.localModel.skipSetup() }
+                .buttonStyle(.plain)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -248,7 +302,6 @@ private struct SuggestionBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(L("preference.remember"))
             TextField(L("preference.source"), text: Binding(
                 get: { state.suggestion?.source ?? "" },
                 set: { state.suggestion?.source = $0 }
@@ -260,11 +313,14 @@ private struct SuggestionBar: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
-            Button { state.confirmSuggestion() } label: { Image(systemName: "checkmark") }
+            Button(L("preference.remember")) { state.confirmSuggestion() }
+                .buttonStyle(.borderedProminent)
                 .help(Text(L("preference.confirm")))
                 .accessibilityLabel(L("preference.confirm"))
                 .disabled(state.suggestion?.isValid != true)
-            Button { state.dismissSuggestion() } label: { Image(systemName: "xmark") }
+            Button { state.dismissSuggestion() } label: {
+                Image(systemName: "xmark").frame(width: 20, height: 20).contentShape(.rect)
+            }
                 .help(Text(L("preference.dismiss")))
                 .accessibilityLabel(L("preference.dismiss"))
         }
@@ -286,27 +342,23 @@ private struct EngineLabel: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        if let engine = state.lastResult?.engine {
+        // Without a model the button has to stay reachable, also after Apple translated.
+        if state.localModel.status == .notConfigured || state.localModel.status == .failed {
+            Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        } else if let engine = state.lastResult?.engine {
             Text(engine == .gemma ? "Gemma" : "Apple")
                 .help(Text(L(engine == .gemma ? "engine.gemma.help" : "engine.apple.help")))
                 .modifier(CaptionStyle())
-        } else {
-            switch state.localModel.status {
-            case .ready:
-                EmptyView()
-            case .loading:
-                Text(L("model.status.loading")).modifier(CaptionStyle())
-            case .notConfigured, .failed:
-                Button(L("model.choose")) { AppDelegate.shared?.openSettings() }
-                    .buttonStyle(.plain)
-                    .modifier(CaptionStyle())
-            }
+        } else if state.localModel.status == .loading {
+            Text(L("model.status.loading")).modifier(CaptionStyle())
         }
     }
 
     private struct CaptionStyle: ViewModifier {
         func body(content: Content) -> some View {
-            content.font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+            content.font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 }

@@ -63,7 +63,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static var shared: AppDelegate?
 
     private let panelWidth: CGFloat = 340
-    private let panelHeight: CGFloat = 400
+    private var panelHeight: CGFloat = 400
+    static let defaultPanelHeight: CGFloat = 400
+    static let onboardingPanelHeight: CGFloat = 540
     private let arrowHeight: CGFloat = 8
     private let cornerRadius: CGFloat = 12
     private let screenMargin: CGFloat = 8
@@ -81,7 +83,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let state = AppState()
         self.appState_ = state
-        Task { await state.verifyLanguagePacks() }
         state.localModel.loadSavedModel()
 
         // Panel sized to content only — no extra arrow space inside
@@ -152,20 +153,55 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         p.addChildWindow(arrowWin, ordered: .above)
 
         // Status item
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let item = NSStatusBar.system.statusItem(
+            withLength: AppVariant.isPrototype ? NSStatusItem.variableLength : NSStatusItem.squareLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "character.bubble.fill",
-                                   accessibilityDescription: "SwiftTranslate")
+            button.image = NSImage(systemSymbolName: AppVariant.isPrototype ? "flask.fill" : "character.bubble.fill",
+                                   accessibilityDescription: AppVariant.name)
+            if AppVariant.isPrototype {
+                button.title = "Proto"
+                button.imagePosition = .imageLeading
+            }
             button.action = #selector(handleStatusItemClick)
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         statusItem = item
+
+        Task {
+            await state.verifyLanguagePacks()
+            if state.needsSetup { await openPanelAtLaunch() }
+        }
+    }
+
+    /// A menu bar app shows nothing at launch, so an unfinished setup has to open by itself.
+    private func openPanelAtLaunch() async {
+        // The menu bar places the new icon asynchronously; the panel is aligned to it.
+        for _ in 0..<20 where (statusItem?.button?.window?.frame.minY ?? 0) <= 0 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        if panel?.isVisible == false { showPanel() }
+    }
+
+    /// Opening the app again while it is running shows the panel.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if panel?.isVisible == false, settingsWindow == nil { showPanel() }
+        return false
+    }
+
+    /// The panel floats above normal dialogs, so it makes room while the folder is being chosen.
+    func chooseModelFolder() {
+        closePanel()
+        Task {
+            NSApp.activate(ignoringOtherApps: true)
+            appState_?.localModel.chooseFolder()
+            showPanel()
+        }
     }
 
     @objc func handleStatusItemClick() {
-        guard let event = NSApp.currentEvent else { return }
-        if event.type == .rightMouseUp { showContextMenu() } else { togglePanel() }
+        // Accessibility clients press the icon without a mouse event.
+        if NSApp.currentEvent?.type == .rightMouseUp { showContextMenu() } else { togglePanel() }
     }
 
     private func showContextMenu() {
@@ -174,7 +210,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit SwiftTranslate", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit \(AppVariant.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem?.menu = menu
         statusItem?.button?.performClick(nil)
         statusItem?.menu = nil
@@ -190,7 +226,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let state = appState_ else { return }
         let hc = NSHostingController(rootView: SettingsView().environment(state))
         let win = NSWindow(contentViewController: hc)
-        win.title = "Settings"
+        win.title = AppVariant.isPrototype ? "\(AppVariant.name) – Settings" : "Settings"
         win.styleMask = [.titled, .closable]
         win.setContentSize(NSSize(width: 420, height: 580))
         win.center()
@@ -248,6 +284,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard let self, panel.isVisible else { return }
             self.clickOutsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
                 guard let self, let panel = self.panel else { return }
+                // An unfinished setup stays open until it is completed, skipped or closed by its icon.
+                if self.appState_?.needsSetup == true { return }
                 let loc = event.locationInWindow
                 let screenLoc = event.window?.convertToScreen(NSRect(origin: loc, size: .zero)).origin ?? loc
                 let expanded = NSRect(x: panel.frame.minX, y: panel.frame.minY,
@@ -257,6 +295,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         }
+    }
+
+    /// The onboarding pages are taller than the translator. The top edge stays in place.
+    func setPanelHeight(_ height: CGFloat) {
+        guard let panel, height != panelHeight else { return }
+        panelHeight = height
+        let frame = panel.frame
+        panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - height, width: panelWidth, height: height), display: true)
     }
 
     private func closePanel() {
