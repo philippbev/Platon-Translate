@@ -74,7 +74,7 @@ enum Snapshots {
             fill(state, long)
             try await Task.sleep(for: .milliseconds(500))
             for view in textViews(in: openWindow?.contentView) {
-                let needed = MultilineTextField.height(of: view.string, font: TextFont.forText(long.0), width: Theme.columnWidth)
+                let needed = MultilineTextField.height(of: view.string, font: state.textFont.font(for: long.0), width: Theme.columnWidth)
                 print("text view \(view.frame.height), needed \(needed)")
             }
         }
@@ -85,10 +85,21 @@ enum Snapshots {
         }
         try await panel("13_kopiert") { fill($0, sentence); $0.copyResult() }
         if isWanted("check") { try await check() }
-        for (name, design) in [("1_sf_pro", NSFontDescriptor.SystemDesign.default), ("2_new_york", .serif), ("3_sf_rounded", .rounded)] {
-            TextFont.design = design
-            try await panel("schrift_satz_\(name)") { fill($0, sentence) }
-            try await panel("schrift_mail_\(name)") { fill($0, mail) }
+        for font in TextFont.allCases {
+            try await panel("schrift_satz_\(font.rawValue)") { $0.textFont = font; fill($0, sentence) }
+            try await panel("schrift_mail_\(font.rawValue)") { $0.textFont = font; fill($0, mail) }
+            // Changed while the text is shown.
+            try await panel("schrift_wechsel_\(font.rawValue)") {
+                $0.textFont = font == .sfPro ? .newYork : .sfPro
+                fill($0, mail)
+                try await Task.sleep(for: .milliseconds(600))
+                $0.textFont = font
+                try await Task.sleep(for: .milliseconds(500))
+                for view in textViews(in: openWindow?.contentView) {
+                    let needed = MultilineTextField.height(of: view.string, font: font.font(for: mail.0), width: Theme.columnWidth)
+                    print("\(font.name): \(view.font?.familyName ?? "-"), text view \(view.frame.height), needed \(needed)")
+                }
+            }
         }
         try icons()
         UserDefaults.standard.removePersistentDomain(forName: suite)

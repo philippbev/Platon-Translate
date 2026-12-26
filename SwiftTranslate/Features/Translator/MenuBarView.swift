@@ -159,7 +159,7 @@ private struct TextColumns: View {
     private static let minHeight: CGFloat = 76
 
     /// The original decides for both sides, so their lines stay level.
-    private var font: NSFont { TextFont.forText(state.sourceText) }
+    private var font: NSFont { state.textFont.font(for: state.sourceText) }
 
     /// Both columns are as tall as the longer text needs, and scroll beyond the maximum.
     private var height: CGFloat {

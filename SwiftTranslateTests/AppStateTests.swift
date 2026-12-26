@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import SwiftTranslate
 
@@ -414,5 +414,43 @@ struct AppStateTests {
         #expect(reloaded.autoTranslateWhileTyping)
         #expect(!reloaded.copyResultToClipboard)
         #expect(reloaded.onboardingCompleted)
+    }
+
+    @Test("Ausgeschaltetes Übersetzen beim Tippen wirkt und bleibt nach dem Neustart aus")
+    func typingSwitch() async throws {
+        let state = makeState()
+        state.autoTranslateWhileTyping = false
+        let reloaded = AppState(detector: StubDetector(), defaults: preferences.store)
+        #expect(!reloaded.autoTranslateWhileTyping)
+        for state in [state, reloaded] {
+            state.sourceText = "Hello"
+            state.sourceTextChanged()
+        }
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(!state.isTranslating && !reloaded.isTranslating)
+        reloaded.autoTranslateWhileTyping = true
+        reloaded.sourceTextChanged()
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(reloaded.isTranslating)
+    }
+
+    @Test("Textschrift ist zuerst New York, die Auswahl bleibt nach dem Neustart erhalten", arguments: TextFont.allCases)
+    func textFont(font: TextFont) {
+        let state = makeState()
+        #expect(state.textFont == .newYork)
+        state.textFont = font
+        #expect(AppState(detector: StubDetector(), defaults: preferences.store).textFont == font)
+    }
+
+    @Test("Jede Textschrift ist eine eigene Schrift, die Höhe folgt ihr")
+    func textFontMetrics() {
+        let text = String(repeating: "Der Zug hat zehn Minuten Verspätung. ", count: 20)
+        let fonts = TextFont.allCases.map { $0.font(for: text) }
+        #expect(Set(fonts.map(\.fontName)).count == TextFont.allCases.count)
+        for font in fonts {
+            let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
+            let height = MultilineTextField.height(of: "Ein Wort", font: font, width: 285) - 2 * Theme.textInset.height
+            #expect(abs(height - lineHeight) <= 1)
+        }
     }
 }

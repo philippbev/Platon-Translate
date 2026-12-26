@@ -18,12 +18,30 @@ enum Theme {
 }
 
 /// Typeface of the original and the translation. Controls always use the system font.
-enum TextFont {
-    /// The one place to change the typeface: .default (SF Pro), .serif (New York), .rounded.
-    static var design = NSFontDescriptor.SystemDesign.default
+enum TextFont: String, CaseIterable, Identifiable {
+    case newYork, sfPro, sfProRounded
+
+    var id: Self { self }
+
+    /// Product names, the same in every language.
+    var name: String {
+        switch self {
+        case .newYork: "New York"
+        case .sfPro: "SF Pro"
+        case .sfProRounded: "SF Pro Rounded"
+        }
+    }
+
+    private var design: NSFontDescriptor.SystemDesign {
+        switch self {
+        case .newYork: .serif
+        case .sfPro: .default
+        case .sfProRounded: .rounded
+        }
+    }
 
     /// Words and single sentences are larger than longer texts.
-    static func forText(_ text: String) -> NSFont {
+    func font(for text: String) -> NSFont {
         let isShort = text.count <= 90 && !text.contains(where: \.isNewline)
         let font = NSFont.systemFont(ofSize: isShort ? 18 : 14.5)
         return font.fontDescriptor.withDesign(design).flatMap { NSFont(descriptor: $0, size: 0) } ?? font

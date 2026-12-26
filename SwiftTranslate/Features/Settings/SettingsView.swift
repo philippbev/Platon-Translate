@@ -67,6 +67,12 @@ private struct GeneralSettings: View {
                 }
             }
 
+            Section {
+                Picker(L("settings.textfont"), selection: $state.textFont) {
+                    ForEach(TextFont.allCases) { Text($0.name).tag($0) }
+                }
+            }
+
             Section(L("settings.behavior")) {
                 Toggle(L("settings.autotyping"), isOn: $state.autoTranslateWhileTyping)
                 Toggle(L("settings.autopaste"), isOn: $state.autoTranslateOnPaste)

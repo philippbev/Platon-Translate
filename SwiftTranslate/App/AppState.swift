@@ -228,6 +228,11 @@ final class AppState {
         didSet { defaults.set(copyResultToClipboard, forKey: "copyResultToClipboard") }
     }
 
+    /// Typeface of the original and the translation.
+    var textFont = TextFont.newYork {
+        didSet { defaults.set(textFont.rawValue, forKey: "textFont") }
+    }
+
     /// Language packs or the local model still need the user's attention.
     var needsSetup: Bool { !onboardingCompleted || localModel.needsSetup }
 
@@ -273,6 +278,7 @@ final class AppState {
             || defaults.bool(forKey: "autoTranslateWhileTyping")
         self.copyResultToClipboard = defaults.object(forKey: "copyResultToClipboard") == nil
             || defaults.bool(forKey: "copyResultToClipboard")
+        self.textFont = defaults.string(forKey: "textFont").flatMap(TextFont.init) ?? .newYork
         self.onboardingCompleted = OnboardingStore(defaults: defaults).hasCompleted
         self.sessionConfig = TranslationSession.Configuration(
             source: Locale.Language(identifier: source.id),

@@ -47,6 +47,7 @@
 "settings.languages" = "Sprachen";
 "settings.sourcelang" = "Quellsprache";
 "settings.targetlang" = "Zielsprache";
+"settings.textfont" = "Textschrift";
 "settings.behavior" = "Verhalten";
 "settings.autopaste" = "Automatisch übersetzen beim Einfügen";
 "settings.autotyping" = "Automatisch übersetzen beim Tippen";
