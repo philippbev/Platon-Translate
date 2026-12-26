@@ -551,6 +551,16 @@ final class AppState {
         }
     }
 
+    /// Frees the memory of the local model. Apple finishes a translation that is running.
+    func unloadModel() {
+        guard localModel.status == .ready else { return }
+        let wasTranslating = isTranslating, automatic = !commitsImmediately
+        correctionTask?.cancel()
+        if wasTranslating { cancelTranslation() }
+        localModel.unload()
+        if wasTranslating { translate(automatic: automatic) }
+    }
+
     // MARK: - Showing and committing results
 
     private func show(_ result: String, for request: TranslationRequest, engine: TranslationEngine) {

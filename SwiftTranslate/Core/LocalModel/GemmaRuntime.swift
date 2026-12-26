@@ -10,6 +10,12 @@ final class GemmaRuntime: TextGenerating {
 
     private init(container: ModelContainer) { self.container = container }
 
+    /// Without a cache limit of zero, MLX would keep the buffers of the released model for reuse.
+    static let memory = ModelMemory(used: { Memory.activeMemory + Memory.cacheMemory }) {
+        Memory.cacheLimit = 0
+        Memory.clearCache()
+    }
+
     static func load(from directory: URL) async throws -> GemmaRuntime {
         Memory.cacheLimit = 512 * 1024 * 1024
         let runtime = GemmaRuntime(

@@ -75,6 +75,12 @@
 "model.status.missing" = "Nicht eingerichtet, Apple übersetzt";
 "model.status.loading" = "Gemma lädt…";
 "model.status.ready" = "Gemma ist bereit";
+"model.status.unloaded" = "Gemma ist entladen, Apple übersetzt";
+"model.unload" = "Gemma entladen";
+"model.load" = "Gemma laden";
+"model.memory" = "Arbeitsspeicher";
+"engine.apple.unloaded" = "Apple übersetzt";
+"engine.apple.unloaded.help" = "Gemma ist entladen. Laden kannst du es in den Einstellungen oder per Rechtsklick auf das Symbol in der Menüleiste.";
 "model.status.failed" = "Gemma konnte nicht geladen werden, Apple übersetzt";
 "model.choose" = "Modell wählen…";
 "model.choose.message" = "Wähle den Ordner „gemma-4-E4B-it-MLX-4bit“ von LM Studio.";

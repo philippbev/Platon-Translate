@@ -339,6 +339,8 @@ private struct ResultBar: View {
                     .buttonStyle(.link)
             case .loading:
                 Text(L("model.status.loading"))
+            case .unloaded:
+                Text(L("engine.apple.unloaded")).help(Text(L("engine.apple.unloaded.help")))
             case .ready:
                 if state.lastResult?.engine == .apple {
                     Text(L("engine.apple")).help(Text(L("engine.apple.help")))

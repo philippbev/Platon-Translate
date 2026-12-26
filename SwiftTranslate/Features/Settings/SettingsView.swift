@@ -205,18 +205,35 @@ private struct LocalModelSection: View {
         LabeledContent {
             Button(L("model.choose")) { state.localModel.chooseFolder() }
         } label: {
-            Text(statusText)
+            Text(state.localModel.statusText)
             if let name = state.localModel.folderName {
                 Text(name)
             }
         }
-    }
-
-    private var statusText: String {
         switch state.localModel.status {
+        case .ready:
+            LabeledContent(L("model.memory")) {
+                Text(state.localModel.memoryText ?? "").monospacedDigit()
+                Button(L("model.unload")) { state.unloadModel() }
+            }
+        case .unloaded, .loading:
+            LabeledContent(L("model.memory")) {
+                Button(L("model.load")) { state.localModel.loadAgain() }
+                    .disabled(state.localModel.status == .loading)
+            }
+        case .notConfigured, .failed:
+            EmptyView()
+        }
+    }
+}
+
+extension LocalModelController {
+    var statusText: String {
+        switch status {
         case .notConfigured: L("model.status.missing")
         case .loading: L("model.status.loading")
         case .ready: L("model.status.ready")
+        case .unloaded: L("model.status.unloaded")
         case .failed: L("model.status.failed")
         }
     }

@@ -83,6 +83,17 @@ enum Snapshots {
             $0.sourceText = sentence.0
             $0.translationSessionUnavailable()
         }
+        try await panel("14_entladen") { fill($0, sentence); $0.unloadModel() }
+        if isWanted("15_modell_entladen") {
+            let state = try await makeState(isSetUp: true)
+            state.unloadModel()
+            let window = NSWindow.settings(state: state)
+            (window.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = 2
+            try await Task.sleep(for: .milliseconds(600))
+            window.setFrameTopLeftPoint(NSPoint(x: backdrop.frame.minX + 120, y: backdrop.frame.maxY - margin))
+            show(window)
+            try await capture(window, "15_modell_entladen")
+        }
         try await panel("13_kopiert") { fill($0, sentence); $0.copyResult() }
         if isWanted("check") { try await check() }
         for font in TextFont.allCases {
@@ -283,7 +294,7 @@ enum Snapshots {
     private static func makeState(isSetUp: Bool) async throws -> AppState {
         UserDefaults.standard.removePersistentDomain(forName: suite)
         let defaults = UserDefaults(suiteName: suite)!
-        let model = LocalModelController(defaults: defaults, loader: { _ in Engine() })
+        let model = LocalModelController(defaults: defaults, memory: ModelMemory(used: { 5_100_000_000 }, release: {}), loader: { _ in Engine() })
         if isSetUp {
             let folder = FileManager.default.temporaryDirectory.appending(path: "gemma-4-E4B-it-MLX-4bit")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

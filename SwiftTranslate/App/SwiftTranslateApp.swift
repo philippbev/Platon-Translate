@@ -110,11 +110,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(.separator())
+        if let model = appState_?.localModel, [.loading, .ready, .unloaded].contains(model.status) {
+            // Without an action, an item is only a line of text.
+            let detail = model.memoryText.map { " (\($0))" } ?? ""
+            menu.addItem(NSMenuItem(title: model.statusText + detail, action: nil, keyEquivalent: ""))
+            if model.status != .loading {
+                let isLoaded = model.status == .ready
+                let item = NSMenuItem(title: L(isLoaded ? "model.unload" : "model.load"),
+                                      action: isLoaded ? #selector(unloadModel) : #selector(loadModel), keyEquivalent: "")
+                item.target = self
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+        }
         menu.addItem(NSMenuItem(title: String(format: L("menu.quit %@"), AppVariant.name), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem?.menu = menu
         statusItem?.button?.performClick(nil)
         statusItem?.menu = nil
     }
+
+    @objc private func unloadModel() { appState_?.unloadModel() }
+    @objc private func loadModel() { appState_?.localModel.loadAgain() }
 
     @objc func openSettings() {
         if panel?.isVisible == true { closePanel() }

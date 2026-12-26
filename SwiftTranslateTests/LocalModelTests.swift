@@ -243,6 +243,79 @@ struct SetupAndClipboardTests {
         #expect(model.status == .ready)
     }
 
+    private final class Marker: TextGenerating {
+        func generate(instruction: String, content: String) async throws -> String { "x" }
+    }
+
+    @Test("Entladen gibt das Modell frei, bleibt nach dem Neustart bestehen und behält den Ordner")
+    func unloading() async throws {
+        weak var generator: Marker?
+        var releases = 0
+        let folder = try modelFolder(type: "gemma4")
+        func makeModel() -> LocalModelController {
+            LocalModelController(defaults: preferences.store, memory: ModelMemory(used: { 1 << 30 }, release: { releases += 1 }),
+                                 loader: { _ in let new = Marker(); generator = new; return new })
+        }
+        let model = makeModel()
+        model.load(folder, saveBookmark: true)
+        await model.waitUntilLoaded()
+        try #require(model.status == .ready)
+        #expect(generator != nil && model.memoryText != nil)
+
+        model.unload()
+        #expect(model.status == .unloaded && !model.isAvailable && !model.needsSetup)
+        #expect(generator == nil && releases == 1 && model.memoryText == nil)
+
+        let restarted = makeModel()
+        restarted.loadSavedModel()
+        await restarted.waitUntilLoaded()
+        #expect(restarted.status == .unloaded && generator == nil)
+        #expect(restarted.folderName == folder.lastPathComponent)
+
+        restarted.loadAgain()
+        await restarted.waitUntilLoaded()
+        #expect(restarted.status == .ready && generator != nil)
+        let again = makeModel()
+        again.loadSavedModel()
+        await again.waitUntilLoaded()
+        #expect(again.status == .ready)
+    }
+
+    /// Generates until it is cancelled.
+    private struct Endless: TextGenerating {
+        func generate(instruction: String, content: String) async throws -> String {
+            try await Task.sleep(for: .seconds(30))
+            return "gemma"
+        }
+    }
+
+    @Test("Beim Entladen übernimmt Apple die laufende Übersetzung")
+    func unloadingWhileTranslating() async throws {
+        let model = LocalModelController(defaults: preferences.store, memory: ModelMemory(used: { 0 }, release: {}),
+                                         loader: { _ in Endless() })
+        model.load(try modelFolder(type: "gemma4"), saveBookmark: false)
+        await model.waitUntilLoaded()
+        let state = AppState(detector: NoDetection(), packChecker: InstalledPacks(), localModel: model,
+                             defaults: preferences.store, pasteboard: pasteboard)
+        state.sessionReady(AppleStub())
+        state.sourceText = "Hallo"
+        state.translate()
+        while state.pendingTranslationText != "Hallo" { await Task.yield() }
+        let first = state.translationRequestID
+        let running = Task { await state.performPendingTranslation(requestID: first) }
+        try await Task.sleep(for: .milliseconds(100))
+
+        state.unloadModel()
+        running.cancel() // The view does this when the request changes.
+        await running.value
+        #expect(state.isTranslating && model.status == .unloaded)
+        while state.pendingTranslationText != "Hallo" { await Task.yield() }
+        #expect(state.translationRequestID != first)
+        await state.performPendingTranslation(requestID: state.translationRequestID)
+        #expect(state.translatedText == "apple" && state.lastResult?.engine == .apple)
+        #expect(state.history.entries.map(\.translation) == ["apple"])
+    }
+
     @Test("Offene Sprachpakete oder ein fehlendes Modell öffnen die Einrichtung")
     func needsSetup() {
         let state = AppState(packChecker: InstalledPacks(), defaults: preferences.store, pasteboard: pasteboard)

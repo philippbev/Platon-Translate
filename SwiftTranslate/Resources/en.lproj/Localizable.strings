@@ -75,6 +75,12 @@
 "model.status.missing" = "Not set up, Apple translates";
 "model.status.loading" = "Loading Gemma…";
 "model.status.ready" = "Gemma is ready";
+"model.status.unloaded" = "Gemma is unloaded, Apple translates";
+"model.unload" = "Unload Gemma";
+"model.load" = "Load Gemma";
+"model.memory" = "Memory";
+"engine.apple.unloaded" = "Apple translates";
+"engine.apple.unloaded.help" = "Gemma is unloaded. Load it in the settings or by right-clicking the menu bar icon.";
 "model.status.failed" = "Gemma could not be loaded, Apple translates";
 "model.choose" = "Choose Model…";
 "model.choose.message" = "Choose the “gemma-4-E4B-it-MLX-4bit” folder from LM Studio.";

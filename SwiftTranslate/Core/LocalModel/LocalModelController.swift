@@ -4,12 +4,19 @@ import OSLog
 
 private let logger = Logger(subsystem: "com.philippbev.SwiftTranslate", category: "LocalModel")
 
-/// Owns the local model: remembers its folder, loads it at launch and keeps it loaded.
+/// The memory of the engine, separated from MLX for tests.
+struct ModelMemory {
+    let used: () -> Int
+    /// Called on unloading: gives back what is kept for reuse, now and as soon as the model lets go of it.
+    let release: () -> Void
+}
+
+/// Owns the local model: remembers its folder, loads it at launch and keeps it until the user unloads it.
 @Observable
 @MainActor
 final class LocalModelController: TextTranslating, SourceWordFinding {
     enum Status: Equatable {
-        case notConfigured, loading, ready, failed
+        case notConfigured, loading, ready, unloaded, failed
     }
 
     typealias Loader = (URL) async throws -> any TextGenerating
@@ -26,13 +33,16 @@ final class LocalModelController: TextTranslating, SourceWordFinding {
     private let loader: Loader
     private let bookmarkKey = "localModelBookmark"
     private let skippedKey = "localModelSetupSkipped"
+    private let unloadedKey = "localModelUnloaded"
+    private let memory: ModelMemory
 
     let engine = TranslationEngine.gemma
     var isAvailable: Bool { status == .ready }
 
-    init(defaults: UserDefaults = .standard,
+    init(defaults: UserDefaults = .standard, memory: ModelMemory = GemmaRuntime.memory,
          loader: @escaping Loader = { try await GemmaRuntime.load(from: $0) }) {
         self.defaults = defaults
+        self.memory = memory
         self.loader = loader
         self.setupSkipped = defaults.bool(forKey: skippedKey)
     }
@@ -43,6 +53,11 @@ final class LocalModelController: TextTranslating, SourceWordFinding {
             var isStale = false
             let url = try URL(resolvingBookmarkData: data, options: .withSecurityScope,
                               relativeTo: nil, bookmarkDataIsStale: &isStale)
+            if defaults.bool(forKey: unloadedKey) {
+                folderName = url.lastPathComponent
+                status = .unloaded
+                return
+            }
             load(url, saveBookmark: isStale)
         } catch {
             logger.error("Model bookmark could not be resolved: \(error, privacy: .public)")
@@ -71,6 +86,7 @@ final class LocalModelController: TextTranslating, SourceWordFinding {
         previous?.cancel()
         pipeline = nil
         status = .loading
+        defaults.set(false, forKey: unloadedKey)
         folderName = url.lastPathComponent
         loadTask = Task {
             await previous?.value
@@ -94,6 +110,28 @@ final class LocalModelController: TextTranslating, SourceWordFinding {
                 status = .failed
             }
         }
+    }
+
+    /// Frees the memory. The chosen folder is kept; the model stays unloaded, also after a restart,
+    /// until `loadAgain()`. A translation that is still running holds the model until it ends,
+    /// so AppState cancels it first.
+    func unload() {
+        guard status == .ready else { return }
+        defaults.set(true, forKey: unloadedKey)
+        status = .unloaded
+        pipeline = nil
+        memory.release()
+    }
+
+    func loadAgain() {
+        guard status == .unloaded else { return }
+        defaults.set(false, forKey: unloadedKey)
+        loadSavedModel()
+    }
+
+    /// Memory of the loaded model, e.g. "5,1 GB".
+    var memoryText: String? {
+        status == .ready ? Int64(memory.used()).formatted(.byteCount(style: .memory, allowedUnits: .gb)) : nil
     }
 
     func skipSetup() { setSetupSkipped(true) }
