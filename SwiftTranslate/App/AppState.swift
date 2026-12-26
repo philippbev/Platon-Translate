@@ -27,6 +27,13 @@ enum PackStatus: Equatable {
     case failed
 }
 
+/// What was translated by which engine, kept to compare later corrections against.
+struct TranslationResult {
+    let request: TranslationRequest
+    let text: String
+    let engine: TranslationEngine
+}
+
 // MARK: - AppState
 
 @available(macOS 26.0, *)
@@ -67,6 +74,13 @@ final class AppState {
     /// Snapshot of the language pair at request time.
     private(set) var pendingSourceLang: SupportedLanguage = .english
     private(set) var pendingTargetLang: SupportedLanguage = .german
+    private var pendingPreferences: [WordPreference] = []
+    /// Text of the running translation; different input cancels it.
+    private var textInTranslation = ""
+    /// The result as the engine delivered it, before any manual correction.
+    private(set) var lastResult: TranslationResult?
+    /// Offered below the result after the user corrected a word. Never saved without confirmation.
+    var suggestion: WordPreference?
     var manualLanguageSwap = false
     var detectedLang: SupportedLanguage? = nil
     var sourceLangLocked = false {
@@ -89,30 +103,42 @@ final class AppState {
         if activeSession === session { activeSession = nil }
     }
 
-    /// Resolves the matching session at use time, with a bounded wait after a language change.
+    /// Tries the local model first. Apple translates while it is loading or after an error;
+    /// for Apple, the matching session is resolved at use time with a bounded wait.
     func performPendingTranslation(requestID: UUID, sessionTimeout: Duration = .seconds(2)) async {
-        guard !pendingTranslationText.isEmpty, isTranslating,
-              translationRequestID == requestID else { return }
+        guard !pendingTranslationText.isEmpty, isCurrent(requestID) else { return }
         defer {
             if Task.isCancelled && translationRequestID == requestID { isTranslating = false }
         }
-        let text = pendingTranslationText
-        let source = Locale.Language(identifier: pendingSourceLang.id)
-        let target = Locale.Language(identifier: pendingTargetLang.id)
+        let request = TranslationRequest(text: pendingTranslationText, source: pendingSourceLang,
+                                         target: pendingTargetLang, preferences: pendingPreferences)
+        if localTranslator.isAvailable {
+            do {
+                let result = try await localTranslator.translate(request)
+                guard !Task.isCancelled, isCurrent(requestID) else { return }
+                translationDidFinish(result, engine: localTranslator.engine)
+                return
+            } catch {
+                guard !Task.isCancelled, isCurrent(requestID) else { return }
+                logger.error("Local translation failed, using Apple: \(error, privacy: .public)")
+            }
+        }
+
+        let source = Locale.Language(identifier: request.source.id)
+        let target = Locale.Language(identifier: request.target.id)
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: sessionTimeout)
 
-        while !Task.isCancelled && translationRequestID == requestID && isTranslating {
+        while !Task.isCancelled && isCurrent(requestID) {
             if let session = activeSession,
                session.sourceLanguage == source, session.targetLanguage == target {
+                let translator = AppleTranslator(session: session)
                 do {
-                    let result = try await session.translateText(text)
-                    guard !Task.isCancelled, translationRequestID == requestID,
-                          isTranslating else { return }
-                    translationDidFinish(result)
+                    let result = try await translator.translate(request)
+                    guard !Task.isCancelled, isCurrent(requestID) else { return }
+                    translationDidFinish(result, engine: translator.engine)
                 } catch {
-                    guard !Task.isCancelled, translationRequestID == requestID,
-                          isTranslating else { return }
+                    guard !Task.isCancelled, isCurrent(requestID) else { return }
                     translationDidFail(error)
                 }
                 return
@@ -128,6 +154,10 @@ final class AppState {
             }
         }
         if translationRequestID == requestID { isTranslating = false }
+    }
+
+    private func isCurrent(_ requestID: UUID) -> Bool {
+        translationRequestID == requestID && isTranslating
     }
 
     // MARK: Download state
@@ -148,7 +178,12 @@ final class AppState {
     // MARK: Services
     let detector: any LanguageDetecting
     let history: any HistoryStoring
+    let preferences: PreferenceStore
+    let localModel: LocalModelController
+    private let localTranslator: any TextTranslating
+    private let sourceWordFinder: any SourceWordFinding
     private let packChecker: any LanguagePackChecking
+    private static let correctionDebounceMs: Int = 900
     private static let detectionDebounceMs: Int = 300
     private static let autoTranslateDebounceMs: Int = 800
     private static let retriggerDebounceMs: Int = 300
@@ -159,6 +194,7 @@ final class AppState {
     private var autoTranslateDebounceTask: Task<Void, Never>?
     private var activeTranslateTask: Task<Void, Never>?
     private var copiedHideTask: Task<Void, Never>?
+    private var correctionTask: Task<Void, Never>?
     private var translationCache: [String: String] = [:]
     private var translationCacheOrder: [String] = []
     private let translationCacheLimit = 50
@@ -187,13 +223,23 @@ final class AppState {
     init(detector: any LanguageDetecting = LanguageDetector(),
          history: (any HistoryStoring)? = nil,
          packChecker: (any LanguagePackChecking)? = nil,
+         localTranslator: (any TextTranslating & SourceWordFinding)? = nil,
          defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let localModel = LocalModelController(defaults: defaults)
+        self.localModel = localModel
+        self.localTranslator = localTranslator ?? localModel
+        self.sourceWordFinder = localTranslator ?? localModel
+        self.preferences = PreferenceStore(defaults: defaults)
         self.detector = detector
         self.history = history ?? HistoryStore(defaults: defaults)
         self.packChecker = packChecker ?? LanguagePackChecker()
-        let source = SupportedLanguage.from(id: defaults.string(forKey: "sourceLang") ?? "en") ?? .english
-        let storedTarget = SupportedLanguage.from(id: defaults.string(forKey: "targetLang") ?? "de") ?? .german
+        // German → English is only the default as long as no direction has been saved.
+        let isFirstLaunch = defaults.string(forKey: "sourceLang") == nil && defaults.string(forKey: "targetLang") == nil
+        let source = isFirstLaunch ? .german
+            : SupportedLanguage.from(id: defaults.string(forKey: "sourceLang") ?? "en") ?? .english
+        let storedTarget = isFirstLaunch ? .english
+            : SupportedLanguage.from(id: defaults.string(forKey: "targetLang") ?? "de") ?? .german
         let target = SupportedLanguage.validTargets(for: source).contains(storedTarget)
             ? storedTarget : SupportedLanguage.validTargets(for: source)[0]
         self.sourceLang = source
@@ -385,19 +431,25 @@ final class AppState {
     func translate() {
         let text = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.count <= AppState.maxInputLength else { return }
-        guard !isTranslating else { return }
+        if isTranslating {
+            guard text != textInTranslation else { return }
+            cancelTranslation()
+        }
 
         isTranslating = true
+        textInTranslation = text
+        dismissSuggestion()
         errorMessage = nil
         showCopied = false
         copiedHideTask?.cancel()
 
         activeTranslateTask?.cancel()
         activeTranslateTask = Task {
-            // Language detection (async — must check cancellation after)
+            // Language detection (async — must check cancellation after). Whoever cancels this
+            // task resets isTranslating itself; a late reset here would hit the next request.
             if !manualLanguageSwap && !sourceLangLocked {
                 if let detected = await detector.detect(text) {
-                    guard !Task.isCancelled else { isTranslating = false; return }
+                    guard !Task.isCancelled else { return }
                     // Only apply detected lang if it's a supported source
                     if SupportedLanguage.validTargets(for: detected).contains(targetLang) {
                         sourceLang = detected
@@ -413,15 +465,18 @@ final class AppState {
                     }
                 }
             }
-            guard !Task.isCancelled else { isTranslating = false; return }
+            guard !Task.isCancelled else { return }
 
             detectedLang = nil
             manualLanguageSwap = false
 
             // Cache hit
-            let cacheKey = "\(sourceLang.id)>\(targetLang.id):\(text)"
-            if let cached = translationCache[cacheKey] {
+            let relevant = preferences.relevant(for: text, from: sourceLang, to: targetLang)
+            let engine = localTranslator.isAvailable ? localTranslator.engine : .apple
+            let request = TranslationRequest(text: text, source: sourceLang, target: targetLang, preferences: relevant)
+            if let cached = translationCache[Self.cacheKey(request, engine: engine)] {
                 translatedText = cached
+                lastResult = TranslationResult(request: request, text: cached, engine: engine)
                 isTranslating = false
                 if copyResultToClipboard {
                     writeToClipboard(cached)
@@ -439,14 +494,19 @@ final class AppState {
             pendingTranslationText = text
             pendingSourceLang = sourceLang
             pendingTargetLang = targetLang
+            pendingPreferences = relevant
             translationRequestID = UUID()
         }
     }
 
     /// Called while user types — debounced 300ms for detection, 800ms for auto-translate.
     func updateDetectedLang() {
-        if sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        let text = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isTranslating && text != textInTranslation { cancelTranslation() }
+        if text.isEmpty {
             translatedText = ""
+            lastResult = nil
+            dismissSuggestion()
             detectedLang = nil
             return
         }
@@ -475,8 +535,27 @@ final class AppState {
         }
     }
 
-    func translationDidFinish(_ result: String) {
-        let cacheKey = "\(pendingSourceLang.id)>\(pendingTargetLang.id):\(pendingTranslationText)"
+    private func cancelTranslation() {
+        activeTranslateTask?.cancel()
+        translationRequestID = UUID()
+        pendingTranslationText = ""
+        textInTranslation = ""
+        isTranslating = false
+    }
+
+    /// Engine and preferences are part of the key, so neither a fallback result nor
+    /// a result from before a preference changed is reused.
+    private static func cacheKey(_ request: TranslationRequest, engine: TranslationEngine) -> String {
+        let rules = engine == .apple ? [] : request.preferences.map { [$0.source, $0.replaced, $0.preferred].joined(separator: "\u{1F}") }
+        return ([engine.rawValue, request.source.id, request.target.id] + rules + [request.text])
+            .joined(separator: "\u{1E}")
+    }
+
+    func translationDidFinish(_ result: String, engine: TranslationEngine) {
+        let request = TranslationRequest(text: pendingTranslationText, source: pendingSourceLang,
+                                         target: pendingTargetLang, preferences: pendingPreferences)
+        let cacheKey = Self.cacheKey(request, engine: engine)
+        lastResult = TranslationResult(request: request, text: result, engine: engine)
         // Remove existing entry for this key to avoid duplicate order entries.
         if let existing = translationCacheOrder.firstIndex(of: cacheKey) {
             translationCacheOrder.remove(at: existing)
@@ -532,6 +611,8 @@ final class AppState {
         guard !isTranslating else { return }
         guard SupportedLanguage.supportedPairs.contains(LangPair(targetLang.id, sourceLang.id)) else { return }
         // Capture both values first to avoid didSet side-effects during the swap
+        lastResult = nil
+        dismissSuggestion()
         let newSource = targetLang
         let newTarget = sourceLang
         Swift.swap(&sourceText, &translatedText)
@@ -545,13 +626,24 @@ final class AppState {
         manualLanguageSwap = true       // keep flag set correctly after sourceLang.didSet
     }
 
+    func showHistoryEntry(_ entry: HistoryEntry) {
+        cancelTranslation()
+        lastResult = nil
+        dismissSuggestion()
+        sourceText = entry.source
+        translatedText = entry.translation
+        sourceLang = entry.from
+        targetLang = entry.to
+    }
+
     func clear() {
         detectionDebounceTask?.cancel()
         autoTranslateDebounceTask?.cancel()
         activeTranslateTask?.cancel()
         copiedHideTask?.cancel()
-        translationRequestID = UUID()
-        pendingTranslationText = ""
+        cancelTranslation()
+        lastResult = nil
+        dismissSuggestion()
         detectedLang = nil
         sourceText = ""
         translatedText = ""
@@ -560,6 +652,47 @@ final class AppState {
         showCopied = false
         translationCache.removeAll()
         translationCacheOrder.removeAll()
+    }
+
+    // MARK: - Learning
+
+    /// Called when the user edits the result. Waits for a pause in typing before looking at the change.
+    func resultEdited(_ text: String) {
+        guard text != translatedText else { return }
+        translatedText = text
+        dismissSuggestion()
+        guard let lastResult, !isTranslating else { return }
+        correctionTask = Task {
+            try? await Task.sleep(for: .milliseconds(AppState.correctionDebounceMs))
+            guard !Task.isCancelled else { return }
+            await suggestPreference(for: lastResult, edited: text)
+        }
+    }
+
+    func suggestPreference(for result: TranslationResult, edited: String) async {
+        guard let correction = CorrectionDetector.correction(
+            from: result.text, to: edited, language: result.request.target) else { return }
+        // If the model is unavailable or names a word that is not in the text, the user fills it in.
+        var word = ""
+        if localTranslator.isAvailable,
+           let found = try? await sourceWordFinder.sourceWord(
+            for: correction.replaced, in: result.request, translation: result.text),
+           found.count <= 60, PreferenceMatcher.matches(found, in: result.request.text) {
+            word = found
+        }
+        guard !Task.isCancelled, translatedText == edited else { return }
+        suggestion = WordPreference(source: word, replaced: correction.replaced, preferred: correction.preferred,
+                                    from: result.request.source.id, to: result.request.target.id)
+    }
+
+    func confirmSuggestion() {
+        guard let suggestion, preferences.save(suggestion) else { return }
+        self.suggestion = nil
+    }
+
+    func dismissSuggestion() {
+        correctionTask?.cancel()
+        suggestion = nil
     }
 
     // MARK: - Private

@@ -89,3 +89,27 @@
 "pack.installed" = "Installiert";
 "pack.download" = "Laden";
 "pack.retry" = "Erneut";
+
+// MARK: - Local Model
+"settings.model" = "Lokales Modell";
+"model.status.missing" = "Nicht eingerichtet, Apple übersetzt";
+"model.status.loading" = "Gemma lädt…";
+"model.status.ready" = "Gemma ist bereit";
+"model.status.failed" = "Gemma konnte nicht geladen werden, Apple übersetzt";
+"model.choose" = "Modell wählen…";
+"model.choose.message" = "Wähle den Ordner „gemma-4-E4B-it-MLX-4bit“ von LM Studio.";
+"model.choose.confirm" = "Verwenden";
+"engine.gemma.help" = "Mit Gemma auf diesem Mac übersetzt";
+"engine.apple.help" = "Mit Apple Translation übersetzt, ohne Wortvorlieben";
+
+// MARK: - Word Preferences
+"settings.preferences" = "Wortvorlieben";
+"preference.empty" = "Noch keine. Ändere ein Wort in einer Übersetzung, um es dir zu merken.";
+"preference.remember" = "Merken:";
+"preference.source" = "Ausgangswort";
+"preference.replaced" = "Statt";
+"preference.preferred" = "Bevorzugt";
+"preference.confirm" = "Vorliebe merken";
+"preference.dismiss" = "Verwerfen";
+"preference.save" = "Änderung speichern";
+"preference.delete" = "Vorliebe löschen";

@@ -374,7 +374,7 @@ private struct TipRow: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
-            Text(.init(L(text)), bundle: .module).font(.callout)
+            Text(.init(L(text)), bundle: .appResources).font(.callout)
             Spacer()
         }
     }

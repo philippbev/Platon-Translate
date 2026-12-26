@@ -82,6 +82,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let state = AppState()
         self.appState_ = state
         Task { await state.verifyLanguagePacks() }
+        state.localModel.loadSavedModel()
 
         // Panel sized to content only — no extra arrow space inside
         let p = PopoverPanel(

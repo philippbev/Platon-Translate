@@ -68,6 +68,14 @@ struct SettingsView: View {
                 }
             }
 
+            Section(L("settings.model")) {
+                LocalModelSection()
+            }
+
+            Section(L("settings.preferences")) {
+                PreferencesSection()
+            }
+
             Section(L("settings.languagepacks")) {
                 LanguagePacksSection()
             }
@@ -102,6 +110,95 @@ struct SettingsView: View {
             NSApp.activate(ignoringOtherApps: true)
             Task { await state.refreshAllPackStatus() }
         }
+    }
+}
+
+// MARK: - Local Model Section
+
+@available(macOS 26.0, *)
+private struct LocalModelSection: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        LabeledContent {
+            Button(L("model.choose")) { state.localModel.chooseFolder() }
+                .controlSize(.small)
+        } label: {
+            Text(statusText)
+            if let name = state.localModel.folderName {
+                Text(name).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var statusText: String {
+        switch state.localModel.status {
+        case .notConfigured: L("model.status.missing")
+        case .loading: L("model.status.loading")
+        case .ready: L("model.status.ready")
+        case .failed: L("model.status.failed")
+        }
+    }
+}
+
+// MARK: - Word Preferences Section
+
+@available(macOS 26.0, *)
+private struct PreferencesSection: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if state.preferences.preferences.isEmpty {
+            Text(L("preference.empty")).font(.callout).foregroundStyle(.secondary)
+        } else {
+            ForEach(state.preferences.preferences) { PreferenceRow(preference: $0) }
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct PreferenceRow: View {
+    @Environment(AppState.self) private var state
+    let preference: WordPreference
+    @State private var draft: WordPreference
+
+    init(preference: WordPreference) {
+        self.preference = preference
+        _draft = State(initialValue: preference)
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("\(preference.from.uppercased())→\(preference.to.uppercased())")
+                .font(.caption2).foregroundStyle(.secondary)
+            field("preference.source", $draft.source)
+            field("preference.replaced", $draft.replaced)
+            Text("→").foregroundStyle(.secondary)
+            field("preference.preferred", $draft.preferred)
+            if draft != preference {
+                Button { save() } label: { Image(systemName: "checkmark") }
+                    .help(Text(L("preference.save")))
+                    .accessibilityLabel(L("preference.save"))
+                    .disabled(!draft.isValid)
+            }
+            Button { state.preferences.delete(preference.id) } label: { Image(systemName: "trash") }
+                .help(Text(L("preference.delete")))
+                .accessibilityLabel(L("preference.delete"))
+        }
+        .buttonStyle(.plain)
+        .onChange(of: preference) { _, saved in draft = saved }
+    }
+
+    private func field(_ key: String, _ text: Binding<String>) -> some View {
+        TextField(L(key), text: text, prompt: Text(L(key)))
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .help(Text(L(key)))
+            .onSubmit { save() }
+    }
+
+    private func save() {
+        if state.preferences.save(draft) { draft = draft.trimmed }
     }
 }
 

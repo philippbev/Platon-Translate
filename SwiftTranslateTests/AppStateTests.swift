@@ -70,6 +70,11 @@ struct AppStateTests {
 
     private func makeState() -> AppState {
         preferences.store.set(false, forKey: "copyResultToClipboard")
+        // These tests exercise en → de; the first-launch default is covered separately.
+        if preferences.store.string(forKey: "sourceLang") == nil {
+            preferences.store.set("en", forKey: "sourceLang")
+            preferences.store.set("de", forKey: "targetLang")
+        }
         return AppState(detector: StubDetector(), packChecker: StubPackChecker(), defaults: preferences.store)
     }
 
@@ -303,6 +308,8 @@ struct AppStateTests {
     func firstRunThroughRestart() async throws {
         let checker = MutablePackChecker()
         preferences.store.set(false, forKey: "copyResultToClipboard")
+        preferences.store.set("en", forKey: "sourceLang")
+        preferences.store.set("de", forKey: "targetLang")
         let state = AppState(detector: StubDetector(), packChecker: checker, defaults: preferences.store)
         await state.verifyLanguagePacks()
         #expect(!state.onboardingCompleted)

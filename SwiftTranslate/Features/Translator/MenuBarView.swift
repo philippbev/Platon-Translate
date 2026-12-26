@@ -40,10 +40,7 @@ struct TranslatorView: View {
 
             if showHistory {
                 HistoryView(onSelect: { entry in
-                    state.sourceText = entry.source
-                    state.translatedText = entry.translation
-                    state.sourceLang = entry.from
-                    state.targetLang = entry.to
+                    state.showHistoryEntry(entry)
                     showHistory = false
                 })
                 .frame(height: 280)
@@ -223,9 +220,9 @@ private struct InputOutputArea: View {
 
             ZStack {
                 MultilineTextField(
-                    text: $state.translatedText,
+                    text: Binding(get: { state.translatedText }, set: { state.resultEdited($0) }),
                     placeholder: L("output.placeholder"),
-                    isEditable: false
+                    isEditable: !state.isTranslating && !state.translatedText.isEmpty
                 )
                 .frame(minHeight: 120)
                 .frame(maxHeight: .infinity)
@@ -235,6 +232,81 @@ private struct InputOutputArea: View {
                 }
             }
             .background(.regularMaterial)
+
+            if state.suggestion != nil {
+                SuggestionBar()
+            }
+        }
+    }
+}
+
+// MARK: - Preference Suggestion
+
+@available(macOS 26.0, *)
+private struct SuggestionBar: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(L("preference.remember"))
+            TextField(L("preference.source"), text: Binding(
+                get: { state.suggestion?.source ?? "" },
+                set: { state.suggestion?.source = $0 }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 100)
+            .onSubmit { state.confirmSuggestion() }
+            Text("→ \(state.suggestion?.preferred ?? "")?")
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            Button { state.confirmSuggestion() } label: { Image(systemName: "checkmark") }
+                .help(Text(L("preference.confirm")))
+                .accessibilityLabel(L("preference.confirm"))
+                .disabled(state.suggestion?.isValid != true)
+            Button { state.dismissSuggestion() } label: { Image(systemName: "xmark") }
+                .help(Text(L("preference.dismiss")))
+                .accessibilityLabel(L("preference.dismiss"))
+        }
+        .buttonStyle(.plain)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(.regularMaterial)
+    }
+}
+
+// MARK: - Engine Label
+
+/// Shows which engine produced the result, or why the local model is not in use yet.
+@available(macOS 26.0, *)
+private struct EngineLabel: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if let engine = state.lastResult?.engine {
+            Text(engine == .gemma ? "Gemma" : "Apple")
+                .help(Text(L(engine == .gemma ? "engine.gemma.help" : "engine.apple.help")))
+                .modifier(CaptionStyle())
+        } else {
+            switch state.localModel.status {
+            case .ready:
+                EmptyView()
+            case .loading:
+                Text(L("model.status.loading")).modifier(CaptionStyle())
+            case .notConfigured, .failed:
+                Button(L("model.choose")) { AppDelegate.shared?.openSettings() }
+                    .buttonStyle(.plain)
+                    .modifier(CaptionStyle())
+            }
+        }
+    }
+
+    private struct CaptionStyle: ViewModifier {
+        func body(content: Content) -> some View {
+            content.font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
         }
     }
 }
@@ -259,6 +331,8 @@ private struct BottomBar: View {
             .foregroundStyle(showHistory ? .primary : .secondary)
             .help(showHistory ? Text(L("close")) : Text(L("history")))
             .accessibilityLabel(showHistory ? L("close") : L("history"))
+
+            if !showHistory { EngineLabel() }
 
             Spacer()
 
