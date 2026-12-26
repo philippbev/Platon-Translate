@@ -42,6 +42,9 @@ enum Snapshots {
 
     private static func run() async throws {
         looksActive()
+        if let folder = ProcessInfo.processInfo.environment["MEMORY_CHECK"] {
+            return try await memoryCheck(URL(fileURLWithPath: folder))
+        }
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let screen = NSScreen.screens[0].visibleFrame
         backdrop = NSWindow(contentRect: NSRect(x: screen.midX - 370, y: screen.midY - 370, width: 740, height: 740),
@@ -183,6 +186,70 @@ enum Snapshots {
         }
         report("Größe folgt weich (\(heights.count) Zwischenschritte), obere Kante fest", isFixed && heights.count > 3)
         report("Test-App blieb im Hintergrund", !NSApp.isActive)
+    }
+
+    // MARK: - Memory
+
+    /// MEMORY_CHECK=<model folder> loads and unloads the real model and translates in between.
+    /// The app needs the Metal library in its resources, as bundle-prototype.sh puts it there.
+    private static func memoryCheck(_ folder: URL) async throws {
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults(suiteName: suite)!
+        let model = LocalModelController(defaults: defaults)
+        let state = AppState(localModel: model, defaults: defaults, pasteboard: NSPasteboard(name: NSPasteboard.Name(suite)))
+        state.onboardingCompleted = true
+        model.skipSetup()
+        let panel = PopoverPanel()
+        panel.setContent(MenuBarView { [weak panel] in panel?.setContentHeight($0) }.environment(state))
+        panel.setFrameTopLeftPoint(NSPoint(x: NSScreen.screens[0].visibleFrame.midX, y: NSScreen.screens[0].visibleFrame.maxY - margin))
+        show(panel)
+
+        func report(_ name: String) {
+            var info = task_vm_info_data_t()
+            var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+            _ = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                    task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+                }
+            }
+            print("\(name): app \(info.phys_footprint >> 20) MB, model \(GemmaRuntime.memory.used() >> 20) MB, \(model.status), shown \(model.memoryText ?? "-")")
+        }
+        func translate(_ text: String) async throws {
+            state.sourceText = text
+            state.translate()
+            for _ in 0..<200 where state.isTranslating { try await Task.sleep(for: .milliseconds(50)) }
+            print("  \(state.lastResult?.engine.rawValue ?? "none"): \(state.translatedText) \(state.errorMessage ?? "")")
+        }
+        func wait() async throws { try await Task.sleep(for: .seconds(1.5)) }
+
+        try await wait()
+        report("Before loading")
+        model.load(folder, saveBookmark: true)
+        await model.waitUntilLoaded()
+        report("Loaded")
+        try await translate("Der Zug kommt um acht.")
+        report("After a translation")
+        state.unloadModel()
+        try await wait()
+        report("Unloaded")
+        try await translate("Wir fahren morgen nach Hamburg.")
+        model.loadAgain()
+        await model.waitUntilLoaded()
+        report("Loaded again")
+        // Unload in the middle of a long translation.
+        state.sourceText = (1...40).map { "Punkt \($0): Wir haben gestern lange über den Zeitplan gesprochen." }.joined(separator: " ")
+        state.translate()
+        try await Task.sleep(for: .seconds(1))
+        print("  translating: \(state.isTranslating)")
+        state.unloadModel()
+        try await wait()
+        report("Unloaded while translating")
+        for _ in 0..<200 where state.isTranslating { try await Task.sleep(for: .milliseconds(50)) }
+        print("  \(state.lastResult?.engine.rawValue ?? "none"): \(state.translatedText.count) characters, active \(NSApp.isActive)")
+        let restarted = LocalModelController(defaults: defaults)
+        restarted.loadSavedModel()
+        print("After a restart: \(restarted.status), \(restarted.folderName ?? "-")")
     }
 
     // MARK: - Windows
