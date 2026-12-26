@@ -11,11 +11,15 @@ import Carbon.HIToolbox
 
 
 extension String {
+	/// Local patch: signed apps keep the bundle in Contents/Resources, where `Bundle.module` may not look.
+	private static let resourceBundle = Bundle.main.url(forResource: "KeyboardShortcuts_KeyboardShortcuts", withExtension: "bundle")
+		.flatMap(Bundle.init(url:)) ?? .module
+
 	/**
 	Makes the string localizable.
 	*/
 	var localized: String {
-		NSLocalizedString(self, bundle: .module, comment: self)
+		NSLocalizedString(self, bundle: Self.resourceBundle, comment: self)
 	}
 }
 

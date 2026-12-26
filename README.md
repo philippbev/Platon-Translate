@@ -1,99 +1,72 @@
-# SwiftTranslate
+<img src="docs/design/app-icon.png" width="112" alt="App icon: a white silhouette of Plato on black" />
 
-As a non-native English speaker, in your corporate life, you sometimes just need to quickly translate a word or phrase without opening a browser. SwiftTranslate lives in your menu bar, responds to a hotkey, and translates entirely on-device. No account, no internet, no AI.
+# Platon Translate
 
----
+If you work in English but think in another language, you know the moment: the sentence is almost done, and one word is missing. Opening a browser tab for that feels like too much.
 
-## Features
+Platon Translate sits in the Mac menu bar for exactly this. Press a shortcut, start typing, and the translation appears next to your text. Press the shortcut again and it's gone.
 
-- Translate between **9 languages**: English, German, French, Spanish, Italian, Portuguese, Dutch, Japanese, Chinese
-- Fully offline — uses Apple's on-device Translation framework
-- Language auto-detection while typing
-- Auto-translate on paste and while typing (configurable)
-- Auto-copies result to clipboard (optional)
-- Global hotkey to open/close the app (`⌥⇧T` by default, customizable)
-- Translation history (last 50 entries)
-- Language pack manager in Settings — download only what you need
-- Launch at Login support
-- Right-click the menu bar icon for Settings and Quit
-- Liquid Glass UI — designed for macOS 26+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/nutshell-dark.png" />
+  <img src="screenshots/nutshell-light.png" width="688" alt="The app in a nutshell: In einer Nussschale on the left, In a nutshell on the right" />
+</picture>
 
-## Screenshots
+Your text stays on your Mac. The translation comes from Gemma 4, a language model that runs locally, or from Apple's built-in translation if you don't want to set up a model. You don't need an account.
 
-<img src="screenshots/translate.png" width="400" alt="Translator window" />
-<img src="screenshots/settings.png" width="400" alt="Settings window" />
+## It learns your words
 
-## Requirements
+In German, a *Termin* can be a meeting with colleagues or an appointment with the dentist. Translators often pick the wrong one.
 
-- **macOS 26** (Tahoe) or later
-- Apple Silicon or Intel Mac
+So you can teach it. The translation on the right isn't just output, you can edit it like any other text:
 
-## Installation
+1. Click into the translation and replace the word, for example "appointment" with "meeting".
+2. A moment later, the app asks below the text: "Translate *Termin* as meeting from now on?" It finds the German word on its own. If it picked the wrong one, click it and type the right one.
+3. Choose **Remember**, or **No** if the change was only meant for this one sentence.
 
-1. Download `SwiftTranslate.dmg` from the [latest release](https://github.com/philippbev/SwiftTranslate/releases/latest).
-2. Open the DMG and drag **SwiftTranslate.app** to your Applications folder.
-3. If macOS blocks this ad-hoc signed build, allow it in **System Settings → Privacy & Security → Open Anyway**.
-4. The first-run setup prepares English and German. Start both downloads in Apple’s dialog and finish it after installation. An internet connection is needed for this setup; translation then works offline. Additional languages are available in Settings.
+<img src="screenshots/remember-word.png" width="688" alt="A German sentence on the left, its English translation on the right. The word meeting was corrected, and the app offers to remember it for Termin." />
 
-## Usage
+It asks when you swap a word or a short phrase of up to three words. If you rewrite the whole sentence, it stays quiet. If the app copies results for you, the clipboard gets your corrected version too.
 
-| Action | How |
-|---|---|
-| Open / close | Click menu bar icon or global hotkey (`⌥⇧T`) |
-| Translate | `⌘↩` or click **Translate** |
-| Clear | `✕` button next to Translate |
-| Swap languages | `⇄` button in the language bar |
-| Settings | Right-click menu bar icon → **Settings…** |
-| Quit | Right-click menu bar icon → **Quit SwiftTranslate** |
+From then on, Platon Translate uses your word when the sentence is about work, and leaves the dentist alone. Your words are listed in the settings under **Words**, where you can change or delete them. All of this needs Gemma, because Apple's translation can't be taught.
 
-## Build from Source
+## What else it does
 
-Requires **Xcode 26+** or Command Line Tools with **Swift 6.2+** and the **macOS 26 SDK**.
+It translates between English and German, French, Spanish, Italian, Portuguese, Dutch, Japanese and Chinese, and recognizes the language you type in. If you like, the result goes straight to the clipboard. The last 50 translations are kept in a history, in case you need one again.
 
-```bash
-git clone https://github.com/philippbev/SwiftTranslate.git
-cd SwiftTranslate
+Gemma takes about 5 GB of memory. When you need that for something else, right-click the menu bar icon and unload it. Apple's translation takes over until you load it again.
 
-# Debug build
-swift build
+The interface comes in English and German. The pictures show the German one.
 
-# Release (universal binary)
-swift build -c release --arch arm64 --arch x86_64
+## Try it
 
-# Build a verified, ad-hoc signed DMG (use a new output directory)
-bash .github/scripts/package-app.sh .build/install-candidate
+There is no finished download yet, so for now you build the app yourself. You need macOS 26, a Mac with Apple silicon, Xcode 26 and [LM Studio](https://lmstudio.ai).
 
-# Run tests
-swift test
-```
+1. In LM Studio, download the model [`lmstudio-community/gemma-4-E4B-it-MLX-4bit`](https://huggingface.co/lmstudio-community/gemma-4-E4B-it-MLX-4bit).
 
-> **macOS 27 Beta note:** The project uses a local patched copy of `KeyboardShortcuts` (in `Packages/`) to work around a build issue with SwiftUI macro plugins missing from the macOS 27 Beta Command Line Tools. No changes needed — `swift build` works out of the box.
+2. Build the app:
 
-## Architecture
+   ```bash
+   git clone https://github.com/philippbev/platon-translate.git
+   cd platon-translate
+   bash .github/scripts/bundle-prototype.sh dist/local
+   ```
 
-State management is centralized in `AppState` (`@Observable`), injected into views via the environment. Translation sessions use Apple's `TranslationSession` API with `.translationTask()` SwiftUI modifiers. Language detection uses the `NaturalLanguage` framework with debouncing. The menu bar panel is a custom `NSPanel` subclass (`PopoverPanel`) that accepts key window status for reliable keyboard input.
+3. Open `dist/local/Platon Translate.app` and choose the model folder. LM Studio usually keeps it in `~/.lmstudio/models/lmstudio-community/`. If you'd rather use Apple's translation, choose "Later" here and skip step 1.
 
-Translation requests wait up to two seconds for a session matching the requested language pair. Clearing the input invalidates the request so late results cannot restore cleared text. Language packs download through one sequential queue, with retry support after errors or cancellation. Pack installation is verified after Apple’s preparation dialog before marking a pair as ready. The UI shows the current pair without inventing download percentages. Tests use isolated preferences and stub sessions without downloading language packs.
+Then press `⌥⇧T` and type something. You can change the shortcut in the settings, which you find by right-clicking the menu bar icon.
 
-```
-SwiftTranslate/
-├── App/                  # Entry point, AppState, localization
-├── Core/
-│   ├── Models.swift      # SupportedLanguage, HistoryEntry, LangPair
-│   ├── Persistence/      # HistoryStore, OnboardingStore
-│   └── Services/         # HotkeyManager, LanguageDetector, LaunchAtLoginManager
-├── Features/
-│   ├── Translator/       # MenuBarView, MultilineTextField
-│   ├── Settings/         # SettingsView, LanguagePacksSection
-│   ├── History/          # HistoryView
-│   └── Onboarding/       # OnboardingView (welcome → download → ready)
-└── Resources/            # Localizations (de, en), app icon
-```
+If the build says that no Metal library was found, your LM Studio contains a different version of MLX than the app needs. Pass the path of an `mlx.metallib` from MLX 0.32.5 as a second argument.
 
-## Installation acceptance
+The [releases page](https://github.com/philippbev/platon-translate/releases) still has SwiftTranslate, the app this one grew out of. It only uses Apple's translation and looks quite different.
 
-[First-run acceptance](docs/FIRST-RUN-ACCEPTANCE.md) records the release criteria, the checks completed locally, and the remaining macOS 26 first-download check. Pull requests build and verify a universal DMG on macOS 26 with Xcode 26; the artifact is kept for seven days.
+## For the curious
 
-## License
+The app is written in Swift and SwiftUI. Gemma runs through Apple's [MLX](https://github.com/ml-explore/mlx-swift). In the code, many things are still called `SwiftTranslate`.
 
-MIT — see [LICENSE](LICENSE).
+A good place to start reading is [`AppState.swift`](SwiftTranslate/App/AppState.swift), which decides who translates. How the local model is asked, and how it applies your words, is in [`LocalTranslationPipeline.swift`](SwiftTranslate/Core/LocalModel/LocalTranslationPipeline.swift). `swift test` runs the tests. The [design notes](docs/design/bausteine.md) explain why the app looks the way it does, in German.
+
+## Thanks
+
+The silhouette was drawn from a scan of a Plato bust that [Three D Scans](https://threedscans.com/) gives away freely, in a version prepared by [Keijiro Takahashi](https://github.com/keijiro/ThreeDScans). The shortcut field is [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) by Sindre Sorhus, included here with a small patch. [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm) and [swift-transformers](https://github.com/huggingface/swift-transformers) do the heavy lifting for Gemma, which is made by Google and comes with its own license terms.
+
+Platon Translate itself is under the [MIT license](LICENSE).

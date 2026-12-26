@@ -1,38 +1,19 @@
 // MARK: - MenuBarView
-"detected" = "detected";
-"lang.lock.off" = "Lock source language";
-"lang.lock.on" = "Unlock source language";
-"quit" = "Quit SwiftTranslate";
 "swap.languages" = "Swap languages";
-"window.title" = "SwiftTranslate";
 "window.open" = "Open Window…";
 "input.placeholder" = "Enter text…";
 "output.placeholder" = "Translation…";
-"close" = "Close";
 "history" = "History";
 "copied" = "Copied";
-"clear" = "Clear";
-"translate" = "Translate";
-"history.entries %lld" = "%lld entries";
 "history.clear.all" = "Clear all";
-"error.title" = "Error";
 "error.translation.failed" = "Translation failed. Please try again.";
 "error.session.unavailable" = "Translation could not start. Please try again. If needed, check the language packs in Settings.";
 "error.pack.missing" = "Language pack not installed. Download it in Settings → Language Packs.";
-"ok" = "OK";
 
 // MARK: - OnboardingView
 "download.apple.instructions" = "Start the downloads in Apple's dialog. Finish it once both languages are installed.";
 "download.incomplete" = "The language packs are not fully installed yet. Retry and start both downloads in Apple's dialog.";
-"onboarding.welcome.subtitle" = "Fast offline translation\ndirectly from the menu bar.";
-"feature.offline.title" = "Offline Translation";
-"feature.offline.subtitle" = "No account, no internet required.";
-"feature.autodetect.title" = "Auto Language Detection";
-"feature.autodetect.subtitle" = "Source language detected automatically.";
-"feature.autocopy.title" = "Auto-Copy";
-"feature.autocopy.subtitle" = "Translation copied to clipboard instantly.";
-"feature.hotkey.title" = "Global Hotkey ⌥⇧T";
-"feature.hotkey.subtitle" = "Open the app from anywhere.";
+"onboarding.welcome.subtitle" = "Translations right from the menu bar.";
 "onboarding.continue" = "Continue";
 "download.title" = "Download Language Packs";
 "download.subtitle" = "Download English and German once. Then translate offline.";
@@ -43,12 +24,10 @@
 "download.checking.button" = "Checking…";
 "download.loading.button" = "Loading…";
 "download.retry" = "Try again";
-"ready.title" = "Ready!";
-"ready.subtitle" = "English and German are ready.\nFind more languages in Settings.";
-"tip.hotkey" = "**⌥⇧T** — Open app from anywhere";
-"tip.translate" = "**⌘↵** — Translate text";
-"tip.autocopy" = "Translation is **copied automatically**";
-"onboarding.finish" = "Let's go!";
+"ready.title" = "Ready";
+"ready.subtitle" = "English and German are ready. Find more languages in Settings.";
+"tip.autocopy" = "Finished translations are copied automatically.";
+"onboarding.finish" = "Get Started";
 
 // MARK: - HistoryView
 "history.empty" = "No History";
@@ -58,7 +37,6 @@
 "a11y.targetlang" = "Target language: %@";
 "a11y.swap.hint" = "Swaps source and target language";
 "a11y.charcount" = "%ld characters entered";
-"a11y.translate.hint" = "Translates the entered text";
 "a11y.history.hint" = "Tap to reuse this entry";
 
 // MARK: - SettingsView
@@ -68,6 +46,7 @@
 "settings.languages" = "Languages";
 "settings.sourcelang" = "Source Language";
 "settings.targetlang" = "Target Language";
+"settings.textfont" = "Text font";
 "settings.behavior" = "Behaviour";
 "settings.autopaste" = "Auto-translate on paste";
 "settings.autotyping" = "Auto-translate while typing";
@@ -89,3 +68,57 @@
 "pack.installed" = "Installed";
 "pack.download" = "Download";
 "pack.retry" = "Retry";
+
+// MARK: - Local Model
+"settings.model" = "Local Model";
+"model.status.missing" = "Not set up, Apple translates";
+"model.status.loading" = "Loading Gemma…";
+"model.status.ready" = "Gemma is ready";
+"model.status.unloaded" = "Gemma is unloaded, Apple translates";
+"model.unload" = "Unload Gemma";
+"model.load" = "Load Gemma";
+"model.memory" = "Memory";
+"engine.apple.unloaded" = "Apple translates";
+"engine.apple.unloaded.help" = "Gemma is unloaded. Load it in the settings or by right-clicking the menu bar icon.";
+"model.status.failed" = "Gemma could not be loaded, Apple translates";
+"model.choose" = "Choose Model…";
+"model.choose.message" = "Choose the “gemma-4-E4B-it-MLX-4bit” folder from LM Studio.";
+"model.choose.confirm" = "Use";
+"model.setup.title" = "Set Up Gemma";
+"model.setup.subtitle" = "Choose the LM Studio model folder once. Gemma then translates right on this Mac.";
+"model.setup.failed" = "The model could not be loaded. Choose the “gemma-4-E4B-it-MLX-4bit” folder again.";
+"model.setup.later" = "Later, use Apple for now";
+"engine.apple.help" = "Translated by Apple Translation, without word preferences";
+
+// MARK: - Word Preferences
+"settings.preferences" = "Word Preferences";
+"preference.empty" = "None yet. Change a word in a translation to remember it.";
+"preference.remember" = "Remember";
+"preference.source" = "Source word";
+"preference.replaced" = "Instead of";
+"preference.preferred" = "Preferred";
+"preference.save" = "Save";
+"preference.delete" = "Delete preference";
+
+// MARK: - Two-column panel
+"lang.automatic" = "Detect Automatically";
+"copy" = "Copy Translation";
+"translating" = "Translating…";
+"history.close" = "Close History";
+"engine.apple" = "Translated by Apple";
+"a11y.source" = "Original";
+"a11y.result" = "Translation";
+"preference.ask.before" = "Translate";
+"preference.ask.after %@" = "as %@ from now on?";
+"preference.no" = "No";
+"menu.settings" = "Settings…";
+"menu.quit %@" = "Quit %@";
+"feature.offline" = "Everything stays on this Mac, no account and no internet needed.";
+"feature.autotranslate" = "Translates as you type and paste, ⌘↵ translates right away.";
+"feature.hotkey" = "⌥⇧T opens the window from anywhere.";
+
+// MARK: - Settings tabs
+"settings.tab.general" = "General";
+"settings.tab.words" = "Words";
+"settings.tab.model" = "Model";
+"preference.instead %@" = "Instead of “%@”";

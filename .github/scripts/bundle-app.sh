@@ -23,6 +23,9 @@ cp "$build_dir/SwiftTranslate" "$output_app/Contents/MacOS/SwiftTranslate"
 cp -R "$build_dir/SwiftTranslate_SwiftTranslate.bundle" "$output_app/Contents/Resources/"
 cp -R "$build_dir/KeyboardShortcuts_KeyboardShortcuts.bundle" "$output_app/Contents/Resources/"
 cp SwiftTranslate/Resources/AppIcon.icns "$output_app/Contents/Resources/"
+# The accent color for the system's own controls
+xcrun actool SwiftTranslate/Support/Assets.xcassets --compile "$output_app/Contents/Resources" --platform macosx \
+  --minimum-deployment-target 26.0 --accent-color AccentColor --output-partial-info-plist /dev/null >/dev/null
 cp SwiftTranslate/Support/Info.plist "$output_app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$output_app/Contents/Info.plist"
 if printenv SWIFTTRANSLATE_BUILD_NUMBER >/dev/null; then

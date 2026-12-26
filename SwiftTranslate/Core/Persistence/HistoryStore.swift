@@ -7,6 +7,7 @@ private let logger = Logger(subsystem: "com.philippbev.SwiftTranslate", category
 protocol HistoryStoring: AnyObject {
     var entries: [HistoryEntry] { get }
     func add(_ entry: HistoryEntry)
+    func remove(_ id: HistoryEntry.ID)
     func clear()
 }
 
@@ -29,6 +30,11 @@ final class HistoryStore: HistoryStoring {
         }
         entries.insert(entry, at: 0)
         if entries.count > maxEntries { entries.removeSubrange(maxEntries..<entries.endIndex) }
+        save()
+    }
+
+    func remove(_ id: HistoryEntry.ID) {
+        entries.removeAll { $0.id == id }
         save()
     }
 
