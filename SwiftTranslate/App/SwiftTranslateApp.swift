@@ -17,41 +17,8 @@ struct SwiftTranslateApp: App {
 final class PopoverPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
-}
-
-/// The decorative child window must never take keyboard focus from the editor.
-final class ArrowPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
-// MARK: - Arrow View
-
-/// Draws only the upward-pointing arrow tip, positioned above the panel content.
-final class ArrowView: NSView {
-    var arrowX: CGFloat = 170 { didSet { needsDisplay = true } }
-    private let arrowHeight: CGFloat = 8
-    private let arrowWidth: CGFloat = 16
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.clear.cgColor
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let ax = max(arrowWidth / 2, min(arrowX, bounds.width - arrowWidth / 2))
-        ctx.beginPath()
-        ctx.move(to: CGPoint(x: ax - arrowWidth / 2, y: 0))
-        ctx.addLine(to: CGPoint(x: ax, y: arrowHeight))
-        ctx.addLine(to: CGPoint(x: ax + arrowWidth / 2, y: 0))
-        ctx.closePath()
-        // Match the visual effect view's popover material colour (approximated)
-        NSColor.windowBackgroundColor.withAlphaComponent(0.82).setFill()
-        ctx.fillPath()
-    }
+    /// Esc
+    override func cancelOperation(_ sender: Any?) { AppDelegate.shared?.closePanel() }
 }
 
 // MARK: - AppDelegate
@@ -62,17 +29,13 @@ final class ArrowView: NSView {
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static var shared: AppDelegate?
 
-    private let panelWidth: CGFloat = 340
-    private var panelHeight: CGFloat = 400
-    static let defaultPanelHeight: CGFloat = 400
-    static let onboardingPanelHeight: CGFloat = 540
-    private let arrowHeight: CGFloat = 8
-    private let cornerRadius: CGFloat = 12
+    private let panelWidth = Theme.panelWidth
+    private var panelHeight: CGFloat = 170
+    private let menuBarGap: CGFloat = 6
     private let screenMargin: CGFloat = 8
 
     private var statusItem: NSStatusItem?
     private var panel: PopoverPanel?
-    private var arrowView: ArrowView?
     private(set) var appState_: AppState?
     private var settingsWindow: NSWindow?
     private var clickOutsideMonitor: Any?
@@ -85,14 +48,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.appState_ = state
         state.localModel.loadSavedModel()
 
-        // Panel sized to content only — no extra arrow space inside
         let p = PopoverPanel(
             contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight),
-            styleMask: [.borderless],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: true
         )
         p.level = .popUpMenu
+        // Opens where the user is, also above another app in full screen.
+        // macOS may refuse to activate the app; by default a panel would then stay hidden.
+        p.hidesOnDeactivate = false
+        p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         p.isMovable = false
         p.isOpaque = false
         p.backgroundColor = .clear
@@ -102,17 +68,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // activation, including when opened from another app or another Space.
         p.becomesKeyOnlyIfNeeded = false
         p.delegate = self
+        p.title = AppVariant.name
 
-        // Blur background with rounded corners — clips everything inside uniformly
-        let blur = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
-        blur.material = .popover
-        blur.blendingMode = .behindWindow
-        blur.state = .active
-        blur.wantsLayer = true
-        blur.layer?.cornerRadius = cornerRadius
-        blur.layer?.masksToBounds = true
-
-        // SwiftUI content fills the blur view exactly
         let hc = NSHostingController(
             rootView: MenuBarView()
                 .environment(state)
@@ -127,30 +84,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hc.view.autoresizingMask = [.width, .height]
         hc.view.wantsLayer = true
         hc.view.layer?.backgroundColor = NSColor.clear.cgColor
-        blur.addSubview(hc.view)
-        p.contentView = blur
+        p.contentView = hc.view
 
         panel = p
-
-        // Separate arrow window that floats above the panel, no interaction
-        let arrowWin = ArrowPanel(
-            contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: arrowHeight),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: true
-        )
-        arrowWin.level = .popUpMenu
-        arrowWin.isMovable = false
-        arrowWin.isOpaque = false
-        arrowWin.backgroundColor = .clear
-        arrowWin.hasShadow = false
-        arrowWin.isReleasedWhenClosed = false
-        arrowWin.ignoresMouseEvents = true
-
-        let av = ArrowView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: arrowHeight))
-        arrowWin.contentView = av
-        arrowView = av
-        p.addChildWindow(arrowWin, ordered: .above)
 
         // Status item
         let item = NSStatusBar.system.statusItem(
@@ -206,11 +142,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func showContextMenu() {
         let menu = NSMenu()
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L("menu.settings"), action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit \(AppVariant.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: String(format: L("menu.quit %@"), AppVariant.name), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem?.menu = menu
         statusItem?.button?.performClick(nil)
         statusItem?.menu = nil
@@ -226,7 +162,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let state = appState_ else { return }
         let hc = NSHostingController(rootView: SettingsView().environment(state))
         let win = NSWindow(contentViewController: hc)
-        win.title = AppVariant.isPrototype ? "\(AppVariant.name) – Settings" : "Settings"
+        win.title = AppVariant.isPrototype ? "\(AppVariant.name) – \(L("settings"))" : L("settings")
         win.styleMask = [.titled, .closable]
         win.setContentSize(NSSize(width: 420, height: 580))
         win.center()
@@ -259,18 +195,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let minX = screenFrame.minX + screenMargin
         let originX = max(minX, min(idealX, maxX))
 
-        // Arrow points at button center
-        arrowView?.arrowX = buttonRect.midX - originX
-
-        // Panel sits directly below the arrow, clamped to stay inside the visible frame
-        let rawPanelY = buttonRect.minY - panelHeight - arrowHeight - 2
-        let panelY = max(visible.minY + screenMargin, min(rawPanelY, visible.maxY - panelHeight - arrowHeight))
-        panel.setFrameOrigin(NSPoint(x: originX, y: panelY))
-
-        // Arrow window sits between menu bar and panel
-        if let arrowWin = panel.childWindows?.first {
-            arrowWin.setFrameOrigin(NSPoint(x: originX, y: panelY + panelHeight))
-        }
+        // Panel hangs below the menu bar, clamped to stay inside the visible frame
+        let top = min(buttonRect.minY, visible.maxY) - menuBarGap
+        let panelY = max(visible.minY + screenMargin, top - panelHeight)
+        panel.setFrame(NSRect(x: originX, y: panelY, width: panelWidth, height: panelHeight), display: false)
 
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
@@ -288,24 +216,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if self.appState_?.needsSetup == true { return }
                 let loc = event.locationInWindow
                 let screenLoc = event.window?.convertToScreen(NSRect(origin: loc, size: .zero)).origin ?? loc
-                let expanded = NSRect(x: panel.frame.minX, y: panel.frame.minY,
-                                      width: panel.frame.width, height: panel.frame.height + self.arrowHeight + 2)
-                if !expanded.contains(screenLoc) {
+                if !panel.frame.contains(screenLoc) {
                     self.closePanel()
                 }
             }
         }
     }
 
-    /// The onboarding pages are taller than the translator. The top edge stays in place.
+    /// Follows the height of the content. The top edge stays in place.
     func setPanelHeight(_ height: CGFloat) {
-        guard let panel, height != panelHeight else { return }
-        panelHeight = height
-        let frame = panel.frame
-        panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - height, width: panelWidth, height: height), display: true)
+        // Called during layout, where a window must not be resized.
+        DispatchQueue.main.async { [self] in
+            guard let panel, height != panelHeight else { return }
+            panelHeight = height
+            let frame = panel.frame
+            panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - height, width: panelWidth, height: height), display: true)
+            panel.invalidateShadow()
+        }
     }
 
-    private func closePanel() {
+    func closePanel() {
+        if panel?.isVisible == true { appState_?.panelClosed() }
         panel?.orderOut(nil)
         if let monitor = clickOutsideMonitor {
             NSEvent.removeMonitor(monitor)
@@ -317,7 +248,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard attempt < 8, panel.isVisible else { return }
         if let tv = panel.contentView?.firstDescendant(ofType: NSTextView.self, where: { $0.isEditable }) {
             panel.makeFirstResponder(tv)
-            if panel.firstResponder === tv { return }
+            // The next text replaces the previous one, as in Spotlight.
+            if panel.firstResponder === tv { tv.selectAll(nil); return }
         }
         let delay = 0.05 * Double(attempt + 1)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak panel] in
@@ -338,6 +270,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidResignActive(_ notification: Notification) {
+        // Switching to another app closes the panel like a click outside does.
+        if appState_?.needsSetup == false { closePanel() }
         NSApp.setActivationPolicy(.accessory)
     }
 }

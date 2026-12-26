@@ -129,7 +129,7 @@ struct EngineTests {
         let task = Task { await state.performPendingTranslation(requestID: id) }
         while local.requests.isEmpty { await Task.yield() }
         state.sourceText = newText
-        state.updateDetectedLang()
+        state.sourceTextChanged()
         #expect(!state.isTranslating)
         #expect(state.translationRequestID != id)
         task.cancel() // SwiftUI's .task(id:) does this when the request ID changes.
@@ -147,7 +147,7 @@ struct EngineTests {
         let second = try await start(state, "Guten Tag")
         #expect(first != second)
         #expect(state.pendingTranslationText == "Guten Tag")
-        state.updateDetectedLang() // The matching change notification must not cancel it again.
+        state.sourceTextChanged() // The matching change notification must not cancel it again.
         #expect(state.isTranslating)
         state.clear()
     }
@@ -291,6 +291,142 @@ struct SetupAndClipboardTests {
         state.resultEdited("local two")
         try await Task.sleep(for: .milliseconds(600))
         #expect(pasteboard.changeCount == before)
+    }
+}
+
+@MainActor
+@Suite("Typing and settling")
+struct TypingTests {
+    let preferences = TestDefaults()
+    let pasteboard = NSPasteboard.withUniqueName()
+    private let local = StubLocal()
+
+    private func makeState() -> AppState {
+        AppState(detector: NoDetection(), packChecker: InstalledPacks(), localTranslator: local,
+                 defaults: preferences.store, pasteboard: pasteboard)
+    }
+
+    /// Types a text as the view does and answers the translation that follows the pause.
+    private func type(_ text: String, in state: AppState, translation: String) async throws {
+        local.result = .success(translation)
+        state.sourceText = text
+        state.sourceTextChanged()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while state.pendingTranslationText != text, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await state.performPendingTranslation(requestID: state.translationRequestID)
+        try #require(state.translatedText == translation)
+    }
+
+    private func settle() async throws {
+        try await Task.sleep(for: .milliseconds(AppState.commitDelayMs + 400))
+    }
+
+    @Test("Tippen zeigt das Ergebnis, Verlauf und Zwischenablage folgen erst nach der Ruhe")
+    func halfSentencesAreNotCommitted() async throws {
+        let state = makeState()
+        let before = pasteboard.changeCount
+        try await type("Können wir", in: state, translation: "Can we")
+        #expect(state.history.entries.isEmpty)
+        #expect(pasteboard.changeCount == before)
+        try await type("Können wir reden?", in: state, translation: "Can we talk?")
+        try await settle()
+        #expect(state.history.entries.map(\.source) == ["Können wir reden?"])
+        #expect(pasteboard.string(forType: .string) == "Can we talk?")
+        // Continuing after a long pause replaces the earlier part instead of adding a second entry.
+        try await type("Können wir reden? Heute?", in: state, translation: "Can we talk? Today?")
+        try await settle()
+        #expect(state.history.entries.map(\.source) == ["Können wir reden? Heute?"])
+    }
+
+    @Test("Schließen übernimmt das gezeigte Ergebnis sofort, aber nur einmal")
+    func closingCommits() async throws {
+        let state = makeState()
+        try await type("Hallo", in: state, translation: "Hello")
+        state.panelClosed()
+        #expect(state.history.entries.count == 1)
+        #expect(pasteboard.string(forType: .string) == "Hello")
+        let count = pasteboard.changeCount
+        state.panelClosed()
+        #expect(pasteboard.changeCount == count)
+        // Reopening and continuing extends the entry, a new text adds one.
+        try await type("Hallo du", in: state, translation: "Hello you")
+        state.panelClosed()
+        #expect(state.history.entries.map(\.source) == ["Hallo du"])
+        state.sourceText = "H"
+        state.sourceTextChanged()
+        try await type("Hallo du da", in: state, translation: "Hello you there")
+        state.panelClosed()
+        #expect(state.history.entries.map(\.source) == ["Hallo du da", "Hallo du"])
+    }
+
+    @Test("Vor der Ruhe Kopiertes bleibt in der Zwischenablage")
+    func copiedMeanwhileIsKept() async throws {
+        let state = makeState()
+        try await type("Hallo", in: state, translation: "Hello")
+        pasteboard.clearContents()
+        pasteboard.setString("fremd", forType: .string)
+        try await settle()
+        #expect(pasteboard.string(forType: .string) == "fremd")
+        #expect(state.history.entries.count == 1)
+    }
+
+    @Test("Altes Ergebnis bleibt beim Weitertippen stehen, Löschen leert alles")
+    func oldResultStays() async throws {
+        let state = makeState()
+        try await type("Hallo", in: state, translation: "Hello")
+        state.sourceText = "Hallo du"
+        state.sourceTextChanged()
+        #expect(state.translatedText == "Hello")
+        state.sourceText = ""
+        state.sourceTextChanged()
+        #expect(state.translatedText.isEmpty)
+        try await settle()
+        #expect(!state.isTranslating)
+        #expect(state.history.entries.isEmpty)
+    }
+
+    @Test("Tauschen dreht beide Texte ohne neue Übersetzung")
+    func swapExchangesTexts() async throws {
+        let state = makeState()
+        try await type("Hallo", in: state, translation: "Hello")
+        state.swap()
+        state.sourceTextChanged()
+        #expect(state.sourceText == "Hello")
+        #expect(state.translatedText == "Hallo")
+        #expect(state.sourceLang == .english)
+        #expect(state.targetLang == .german)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(local.requests.count == 1)
+    }
+
+    @Test("Quellsprache festlegen und wieder automatisch erkennen")
+    func sourceSelectionLocks() {
+        let state = makeState()
+        state.selectSource(.french)
+        #expect(state.sourceLangLocked)
+        #expect(state.sourceLang == .french)
+        state.selectSource(nil)
+        #expect(!state.sourceLangLocked)
+        #expect(state.sourceLang == .french)
+    }
+
+    @Test("Mehrdeutige Einzelwörter ändern die Sprache nicht", arguments: [
+        ("Termin", nil), ("Rechnung", "de"), ("Please send", "en"), ("Bonjour à tous", "fr")
+    ] as [(String, String?)])
+    func uncertainDetection(text: String, expected: String?) async {
+        #expect(await LanguageDetector().detect(text)?.id == expected)
+    }
+
+    @Test("Geändertes Wort wird gefunden", arguments: [
+        ("The appointment is tomorrow.", "The meeting is tomorrow.", "meeting"),
+        ("Cancel the appointment.", "Cancel the meeting.", "meeting"),
+        ("See you.", "See you soon.", "you soon")
+    ])
+    func changedRange(original: String, edited: String, expected: String) throws {
+        let range = try #require(CorrectionDetector.changedRange(from: original, to: edited))
+        #expect((edited as NSString).substring(with: range) == expected)
     }
 }
 

@@ -1,20 +1,13 @@
 import SwiftUI
 import Translation
 
+/// Content of the panel. Its height follows the content; the panel keeps its top edge.
 @available(macOS 26.0, *)
 struct MenuBarView: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        VStack(spacing: 0) {
-            if AppVariant.isPrototype {
-                Text(AppVariant.name)
-                    .font(.caption).fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 3)
-                    .background(.purple)
-            }
+        Group {
             if state.localModel.needsSetup {
                 ModelSetupView()
             } else if state.onboardingCompleted {
@@ -31,12 +24,23 @@ struct MenuBarView: View {
                     }
             } else {
                 OnboardingView()
-                    .frame(maxHeight: .infinity)
-                    .onAppear { AppDelegate.shared?.setPanelHeight(AppDelegate.onboardingPanelHeight) }
-                    .onDisappear { AppDelegate.shared?.setPanelHeight(AppDelegate.defaultPanelHeight) }
             }
         }
-        .frame(width: 340)
+        .frame(width: Theme.panelWidth)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            AppDelegate.shared?.setPanelHeight(height)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.background)
+        .clipShape(.rect(cornerRadius: Theme.cornerRadius))
+        .overlay { RoundedRectangle(cornerRadius: Theme.cornerRadius).strokeBorder(Theme.hairline) }
+        .background {
+            Button("") { AppDelegate.shared?.openSettings() }
+                .keyboardShortcut(",", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -47,39 +51,21 @@ struct ModelSetupView: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer()
-            Image(systemName: "cpu")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(.blue)
-            Text(L("model.setup.title"))
-                .font(.title2).fontWeight(.bold)
-            Text(L("model.setup.subtitle"))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+        SetupPage(title: L("model.setup.title"), subtitle: L("model.setup.subtitle")) {
             if state.localModel.status == .failed {
-                Text(L("model.setup.failed"))
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(L("model.setup.failed")).foregroundStyle(Theme.error)
             }
-            Spacer()
-            Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
+        } actions: {
             Button(L("model.setup.later")) { state.localModel.skipSetup() }
-                .buttonStyle(.plain)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .buttonStyle(QuietButtonStyle())
+            Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
+                .buttonStyle(PrimaryButtonStyle())
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+// MARK: - Translator
 
 @available(macOS 26.0, *)
 struct TranslatorView: View {
@@ -87,38 +73,33 @@ struct TranslatorView: View {
     @State private var showHistory = false
 
     var body: some View {
-        @Bindable var state = state
-
         VStack(spacing: 0) {
-            LanguageBar()
-
             if showHistory {
-                HistoryView(onSelect: { entry in
-                    state.showHistoryEntry(entry)
-                    showHistory = false
-                })
-                .frame(height: 280)
-                .transition(.move(edge: .trailing))
+                HistoryView(
+                    onSelect: { entry in
+                        state.showHistoryEntry(entry)
+                        showHistory = false
+                    },
+                    onClose: { showHistory = false }
+                )
             } else {
-                Divider()
-                InputOutputArea()
-                    .transition(.move(edge: .leading))
-                Divider()
+                LanguageBar()
+                Hairline()
+                TextColumns()
+                if state.suggestion != nil {
+                    Hairline()
+                    SuggestionBar()
+                }
+                Hairline()
+                BottomBar(showHistory: $showHistory)
             }
-
-            BottomBar(showHistory: $showHistory)
         }
-        .alert(L("error.title"), isPresented: Binding(
-            get: { state.errorMessage != nil },
-            set: { if !$0 { state.errorMessage = nil } }
-        )) {
-            Button(L("ok")) { state.errorMessage = nil }
-        } message: {
-            Text(state.errorMessage ?? "")
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .onChange(of: state.sourceText) { _, _ in
-            state.updateDetectedLang()
+        .onChange(of: state.sourceText) { state.sourceTextChanged() }
+        .background {
+            Button("") { state.translate() }
+                .keyboardShortcut(.return, modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -130,167 +111,94 @@ private struct LanguageBar: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        @Bindable var state = state
-
-        HStack(spacing: 6) {
-            // Source language picker
-            Menu {
-                let validSources = SupportedLanguage.all.filter {
-                    !SupportedLanguage.validTargets(for: $0).isEmpty
-                }
-                ForEach(validSources) { lang in
-                    Button {
-                        state.sourceLang = lang
-                        state.sourceLangLocked = true
-                        state.manualLanguageSwap = true
-                    } label: {
-                        Label("\(lang.flag) \(lang.displayName)",
-                              systemImage: lang == state.sourceLang ? "checkmark" : "")
+        HStack(spacing: 0) {
+            languageMenu(state.sourceLang, label: "a11y.sourcelang") {
+                item(L("lang.automatic"), isSelected: !state.sourceLangLocked) { state.selectSource(nil) }
+                Divider()
+                ForEach(SupportedLanguage.all.filter { !SupportedLanguage.validTargets(for: $0).isEmpty }) { lang in
+                    item(lang.localizedName, isSelected: state.sourceLangLocked && lang == state.sourceLang) {
+                        state.selectSource(lang)
                     }
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    let displaySource = state.detectedLang ?? state.sourceLang
-                    Text("\(displaySource.flag) \(displaySource.displayName)")
-                        .font(.callout).fontWeight(.medium)
-                    if state.detectedLang != nil && !state.isTranslating && !state.sourceLangLocked {
-                        Text(L("detected"))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.quaternary, in: Capsule())
-                    }
-                    Image(systemName: "chevron.down")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel(String(format: L("a11y.sourcelang"),
-                                       (state.detectedLang ?? state.sourceLang).displayName))
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                state.sourceLangLocked.toggle()
-            } label: {
-                Image(systemName: state.sourceLangLocked ? "lock.fill" : "lock.open")
-                    .font(.caption)
-                    .foregroundStyle(state.sourceLangLocked
-                                     ? Color.accentColor : Color.secondary.opacity(0.4))
-            }
-            .buttonStyle(.plain)
-            .help(Text(state.sourceLangLocked ? L("lang.lock.on") : L("lang.lock.off")))
-
-            Spacer()
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.15)) { state.swap() }
-            } label: {
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.footnote.weight(.medium))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help(Text(L("swap.languages")))
-            .accessibilityLabel(L("swap.languages"))
-            .accessibilityHint(L("a11y.swap.hint"))
-            .disabled(!SupportedLanguage.supportedPairs.contains(
-                LangPair(state.targetLang.id, state.sourceLang.id)))
-
-            Spacer()
-
-            // Target language picker
-            Menu {
+            languageMenu(state.targetLang, label: "a11y.targetlang") {
                 ForEach(SupportedLanguage.validTargets(for: state.sourceLang)) { lang in
-                    Button {
-                        state.targetLang = lang
-                    } label: {
-                        Label("\(lang.flag) \(lang.displayName)",
-                              systemImage: lang == state.targetLang ? "checkmark" : "")
-                    }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text("\(state.targetLang.flag) \(state.targetLang.displayName)")
-                        .font(.callout).fontWeight(.medium)
-                    Image(systemName: "chevron.down")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    item(lang.localizedName, isSelected: lang == state.targetLang) { state.selectTarget(lang) }
                 }
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel(String(format: L("a11y.targetlang"), state.targetLang.displayName))
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(.regularMaterial)
+        // The names stand above their columns, the arrow above the line between them.
+        .overlay {
+            Button { state.swap() } label: { Image(systemName: "arrow.left.arrow.right").font(.system(size: 11)) }
+                .buttonStyle(QuietButtonStyle())
+                .help(Text(L("swap.languages")))
+                .accessibilityLabel(L("swap.languages"))
+                .accessibilityHint(L("a11y.swap.hint"))
+        }
+        .frame(height: 42)
+    }
+
+    private func languageMenu(_ language: SupportedLanguage, label: String,
+                              @ViewBuilder items: () -> some View) -> some View {
+        Menu(content: items) {
+            HStack(spacing: 5) {
+                Text(language.localizedName).font(.system(size: 13))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .medium))
+            }
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(QuietButtonStyle())
+        .fixedSize()
+        .padding(.leading, Theme.padding - 8)
+        .accessibilityLabel(String(format: L(label), language.localizedName))
+    }
+
+    private func item(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Toggle(title, isOn: Binding(get: { isSelected }, set: { _ in action() }))
     }
 }
 
-// MARK: - Input / Output Area
+// MARK: - Text Columns
 
 @available(macOS 26.0, *)
-private struct InputOutputArea: View {
+private struct TextColumns: View {
     @Environment(AppState.self) private var state
+    private static let minHeight: CGFloat = 84
+    private static let maxHeight: CGFloat = 380
+
+    /// Both columns are as tall as the longer text needs, and scroll beyond the maximum.
+    private var height: CGFloat {
+        let needed = max(MultilineTextField.height(of: state.sourceText, width: Theme.columnWidth),
+                         MultilineTextField.height(of: state.translatedText, width: Theme.columnWidth))
+        return min(max(needed, Self.minHeight), Self.maxHeight)
+    }
 
     var body: some View {
         @Bindable var state = state
-
-        VStack(spacing: 0) {
-            ZStack(alignment: .bottomTrailing) {
-                MultilineTextField(
-                    text: $state.sourceText,
-                    placeholder: L("input.placeholder"),
-                    isEditable: true,
-                    onPaste: {
-                        if state.autoTranslateOnPaste && !state.sourceText.isEmpty {
-                            state.translate()
-                        }
-                    }
-                )
-                .frame(minHeight: 120)
-                .frame(maxHeight: .infinity)
-
-                if !state.sourceText.isEmpty {
-                    let count = state.sourceText.count
-                    let limit = AppState.maxInputLength
-                    Text("\(count) / \(limit)")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(
-                            count > limit - 200  ? Color.red :
-                            count > limit - 1000 ? Color.orange :
-                            Color.secondary.opacity(0.5)
-                        )
-                        .padding(.trailing, 10)
-                        .padding(.bottom, 6)
-                        .accessibilityLabel(String(format: L("a11y.charcount"), count))
-                }
-            }
-            .background(.regularMaterial)
-
-            Divider()
-
-            ZStack {
-                MultilineTextField(
-                    text: Binding(get: { state.translatedText }, set: { state.resultEdited($0) }),
-                    placeholder: L("output.placeholder"),
-                    isEditable: !state.isTranslating && !state.translatedText.isEmpty
-                )
-                .frame(minHeight: 120)
-                .frame(maxHeight: .infinity)
-
-                if state.isTranslating {
-                    ProgressView().scaleEffect(0.8)
-                }
-            }
-            .background(.regularMaterial)
-
-            if state.suggestion != nil {
-                SuggestionBar()
-            }
+        HStack(spacing: 0) {
+            MultilineTextField(
+                text: $state.sourceText,
+                placeholder: L("input.placeholder"),
+                label: L("a11y.source"),
+                color: Theme.mutedNS,
+                onPaste: { if state.autoTranslateOnPaste { state.translate() } }
+            )
+            .frame(width: Theme.columnWidth)
+            Theme.hairline.frame(width: Theme.dividerWidth)
+            MultilineTextField(
+                text: Binding(get: { state.translatedText }, set: { state.resultEdited($0) }),
+                placeholder: L("output.placeholder"),
+                label: L("a11y.result"),
+                isEditable: !state.isTranslating && !state.translatedText.isEmpty,
+                highlight: state.correctedRange
+            )
+            .frame(width: Theme.columnWidth)
         }
+        .frame(height: height)
     }
 }
 
@@ -301,65 +209,45 @@ private struct SuggestionBar: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        HStack(spacing: 6) {
-            TextField(L("preference.source"), text: Binding(
-                get: { state.suggestion?.source ?? "" },
-                set: { state.suggestion?.source = $0 }
-            ))
-            .textFieldStyle(.roundedBorder)
-            .frame(width: 100)
-            .onSubmit { state.confirmSuggestion() }
-            Text("→ \(state.suggestion?.preferred ?? "")?")
+        let source = state.suggestion?.source ?? ""
+        HStack(spacing: 5) {
+            if !L("preference.ask.before").isEmpty { Text(L("preference.ask.before")) }
+            // The hidden text gives the field the width of its content.
+            Text(source.isEmpty ? L("preference.source") : source)
+                .fontWeight(.medium)
+                .lineLimit(1)
+                .padding(.trailing, 6)
+                .opacity(0)
+                .accessibilityHidden(true)
+                .overlay {
+                    TextField(L("preference.source"), text: Binding(
+                        get: { state.suggestion?.source ?? "" },
+                        set: { state.suggestion?.source = $0 }
+                    ))
+                    .textFieldStyle(.plain)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.primary)
+                    .onSubmit { state.confirmSuggestion() }
+                }
+                .overlay(alignment: .bottom) { Theme.muted.opacity(0.5).frame(height: 1).offset(y: 2) }
+                .frame(maxWidth: 170, alignment: .leading)
+                .fixedSize()
+                .help(Text(L("preference.source")))
+            Text(String(format: L("preference.ask.after %@"), state.suggestion?.preferred ?? ""))
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Spacer(minLength: 0)
-            Button(L("preference.remember")) { state.confirmSuggestion() }
-                .buttonStyle(.borderedProminent)
-                .help(Text(L("preference.confirm")))
-                .accessibilityLabel(L("preference.confirm"))
+            Spacer(minLength: 8)
+            Button(L("preference.no")) { state.dismissSuggestion() }
+                .buttonStyle(QuietButtonStyle())
+            Button { state.confirmSuggestion() } label: { Text(L("preference.remember")).fontWeight(.medium) }
+                .buttonStyle(QuietButtonStyle(color: Theme.accent))
                 .disabled(state.suggestion?.isValid != true)
-            Button { state.dismissSuggestion() } label: {
-                Image(systemName: "xmark").frame(width: 20, height: 20).contentShape(.rect)
-            }
-                .help(Text(L("preference.dismiss")))
-                .accessibilityLabel(L("preference.dismiss"))
         }
-        .buttonStyle(.plain)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .controlSize(.small)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .background(.regularMaterial)
-    }
-}
-
-// MARK: - Engine Label
-
-/// Shows which engine produced the result, or why the local model is not in use yet.
-@available(macOS 26.0, *)
-private struct EngineLabel: View {
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        // Without a model the button has to stay reachable, also after Apple translated.
-        if state.localModel.status == .notConfigured || state.localModel.status == .failed {
-            Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-        } else if let engine = state.lastResult?.engine {
-            Text(engine == .gemma ? "Gemma" : "Apple")
-                .help(Text(L(engine == .gemma ? "engine.gemma.help" : "engine.apple.help")))
-                .modifier(CaptionStyle())
-        } else if state.localModel.status == .loading {
-            Text(L("model.status.loading")).modifier(CaptionStyle())
-        }
-    }
-
-    private struct CaptionStyle: ViewModifier {
-        func body(content: Content) -> some View {
-            content.font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
+        .font(.system(size: 13))
+        .foregroundStyle(Theme.muted)
+        .padding(.leading, Theme.padding)
+        .padding(.trailing, Theme.padding - 8)
+        .frame(height: 42)
     }
 }
 
@@ -369,71 +257,66 @@ private struct EngineLabel: View {
 private struct BottomBar: View {
     @Environment(AppState.self) private var state
     @Binding var showHistory: Bool
+    @State private var showsProgress = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { showHistory.toggle() }
-            } label: {
-                Image(systemName: showHistory ? "xmark" : "clock")
-                    .font(.callout)
-                    .contentTransition(.symbolEffect(.replace))
+        HStack(spacing: 6) {
+            Button { showHistory = true } label: { Image(systemName: "clock") }
+                .buttonStyle(QuietButtonStyle())
+                .help(Text(L("history")))
+                .accessibilityLabel(L("history"))
+            status
+            Spacer(minLength: 8)
+            if state.sourceText.count > AppState.maxInputLength - 500 {
+                Text("\(state.sourceText.count.formatted()) / \(AppState.maxInputLength.formatted())")
+                    .monospacedDigit()
+                    .foregroundStyle(state.sourceText.count > AppState.maxInputLength ? Theme.error : Theme.muted)
+                    .accessibilityLabel(String(format: L("a11y.charcount"), state.sourceText.count))
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(showHistory ? .primary : .secondary)
-            .help(showHistory ? Text(L("close")) : Text(L("history")))
-            .accessibilityLabel(showHistory ? L("close") : L("history"))
-
-            if !showHistory { EngineLabel() }
-
-            Spacer()
-
-            if showHistory {
-                Text(String(format: L("history.entries %lld"), state.history.entries.count))
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if !state.history.entries.isEmpty {
-                    Button { state.history.clear() } label: {
-                        Text(L("history.clear.all")).font(.callout)
-                    }
-                    .buttonStyle(.plain).foregroundStyle(.red)
+            Button { state.copyResult() } label: {
+                HStack(spacing: 5) {
+                    if state.showCopied { Text(L("copied")).font(.system(size: 12)) }
+                    Image(systemName: state.showCopied ? "checkmark" : "doc.on.doc")
                 }
-            } else {
-                if state.showCopied {
-                    Label(L("copied"), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.caption)
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                }
-                Spacer()
-                Button { state.clear() } label: {
-                    Image(systemName: "xmark.circle").font(.callout)
-                }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .help(Text(L("clear")))
-                .accessibilityLabel(L("clear"))
-                .disabled(state.sourceText.isEmpty && state.translatedText.isEmpty)
+            }
+            .buttonStyle(QuietButtonStyle())
+            .help(Text(L("copy")))
+            .accessibilityLabel(state.showCopied ? L("copied") : L("copy"))
+            .disabled(state.translatedText.isEmpty)
+            .opacity(state.translatedText.isEmpty ? 0.4 : 1)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(Theme.muted)
+        .padding(.horizontal, Theme.padding - 8)
+        .frame(height: 40)
+        // Most translations take less than a second; a hint would only flicker.
+        .task(id: state.isTranslating) {
+            showsProgress = false
+            guard state.isTranslating else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled { showsProgress = true }
+        }
+    }
 
-                if state.sourceText.isEmpty || state.isTranslating {
-                    Button(L("translate")) { state.translate() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .accessibilityHint(L("a11y.translate.hint"))
-                        .disabled(true)
-                } else {
-                    Button(L("translate")) { state.translate() }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.small)
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .accessibilityHint(L("a11y.translate.hint"))
+    /// Only what needs attention: errors, slow translations and Apple standing in for Gemma.
+    @ViewBuilder
+    private var status: some View {
+        if let message = state.errorMessage {
+            Text(message).foregroundStyle(Theme.error).lineLimit(1).help(Text(message))
+        } else if showsProgress {
+            Text(L("translating"))
+        } else {
+            switch state.localModel.status {
+            case .notConfigured, .failed:
+                Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
+                    .buttonStyle(QuietButtonStyle(color: Theme.accent))
+            case .loading:
+                Text(L("model.status.loading"))
+            case .ready:
+                if state.lastResult?.engine == .apple {
+                    Text(L("engine.apple")).help(Text(L("engine.apple.help")))
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.regularMaterial)
     }
 }
-
-// MARK: - Bottom Bar

@@ -31,6 +31,21 @@ enum CorrectionDetector {
         return WordCorrection(replaced: replaced, preferred: preferred)
     }
 
+    /// Position of the changed words in the edited text.
+    static func changedRange(from original: String, to edited: String) -> NSRange? {
+        let old = original.split(whereSeparator: \.isWhitespace), new = edited.split(whereSeparator: \.isWhitespace)
+        let limit = min(old.count, new.count)
+        var prefix = 0, suffix = 0
+        while prefix < limit, old[prefix] == new[prefix] { prefix += 1 }
+        while suffix < limit - prefix, old[old.count - 1 - suffix] == new[new.count - 1 - suffix] { suffix += 1 }
+        guard prefix < new.count - suffix else { return nil }
+        let changed = NSRange(new[prefix].startIndex..<new[new.count - 1 - suffix].endIndex, in: edited)
+        // Punctuation next to the words is not part of the correction.
+        let text = edited as NSString
+        let letters = text.substring(with: changed).trimmingCharacters(in: .punctuationCharacters)
+        return letters.isEmpty ? changed : text.range(of: letters, range: changed)
+    }
+
     private static func words(_ text: String) -> [String] {
         text.split(whereSeparator: \.isWhitespace)
             .map { $0.trimmingCharacters(in: .punctuationCharacters) }

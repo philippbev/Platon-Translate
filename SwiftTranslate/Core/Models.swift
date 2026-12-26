@@ -7,6 +7,12 @@ struct SupportedLanguage: Identifiable, Codable, Equatable, Hashable {
 
     var localeIdentifier: String { id }
 
+    /// Name in the language of the app, e.g. "Englisch".
+    var localizedName: String {
+        let locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+        return locale.localizedString(forLanguageCode: id)?.capitalized(with: locale) ?? displayName
+    }
+
     // MARK: - Registry
 
     static let english    = SupportedLanguage(id: "en", displayName: "English",    flag: "🇬🇧")

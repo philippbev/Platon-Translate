@@ -1,38 +1,20 @@
 // MARK: - MenuBarView
-"detected" = "erkannt";
-"lang.lock.off" = "Sprache fixieren";
-"lang.lock.on" = "Sprachfixierung aufheben";
-"quit" = "SwiftTranslate beenden";
 "swap.languages" = "Sprachen tauschen";
 "window.title" = "SwiftTranslate";
 "window.open" = "Fenster öffnen…";
 "input.placeholder" = "Text eingeben…";
 "output.placeholder" = "Übersetzung…";
-"close" = "Schließen";
 "history" = "Verlauf";
 "copied" = "Kopiert";
-"clear" = "Leeren";
-"translate" = "Übersetzen";
-"history.entries %lld" = "%lld Einträge";
 "history.clear.all" = "Alle löschen";
-"error.title" = "Fehler";
 "error.translation.failed" = "Übersetzung fehlgeschlagen. Bitte erneut versuchen.";
 "error.session.unavailable" = "Übersetzung konnte nicht gestartet werden. Bitte erneut versuchen. Prüfe bei Bedarf die Sprachpakete in den Einstellungen.";
 "error.pack.missing" = "Sprachpaket nicht installiert. In Einstellungen → Sprachpakete herunterladen.";
-"ok" = "OK";
 
 // MARK: - OnboardingView
 "download.apple.instructions" = "Starte die Downloads im Apple-Dialog. Schließe ihn ab, sobald beide Sprachen installiert sind.";
 "download.incomplete" = "Die Sprachpakete sind noch nicht vollständig installiert. Öffne den Download erneut und starte beide Downloads im Apple-Dialog.";
-"onboarding.welcome.subtitle" = "Schnelle Offline-Übersetzung\ndirekt aus der Menüleiste.";
-"feature.offline.title" = "Offline-Übersetzung";
-"feature.offline.subtitle" = "Kein Account, kein Internet nötig.";
-"feature.autodetect.title" = "Auto-Spracherkennung";
-"feature.autodetect.subtitle" = "Quellsprache wird automatisch erkannt.";
-"feature.autocopy.title" = "Auto-Copy";
-"feature.autocopy.subtitle" = "Übersetzung direkt in die Zwischenablage.";
-"feature.hotkey.title" = "Globaler Hotkey ⌥⇧T";
-"feature.hotkey.subtitle" = "Öffnet die App von überall.";
+"onboarding.welcome.subtitle" = "Übersetzungen direkt aus der Menüleiste.";
 "onboarding.continue" = "Weiter";
 "download.title" = "Sprachpakete laden";
 "download.subtitle" = "Englisch und Deutsch einmal herunterladen. Danach offline übersetzen.";
@@ -43,12 +25,10 @@
 "download.checking.button" = "Wird geprüft…";
 "download.loading.button" = "Wird geladen…";
 "download.retry" = "Erneut versuchen";
-"ready.title" = "Bereit!";
-"ready.subtitle" = "Englisch und Deutsch sind bereit.\nWeitere Sprachen findest du in den Einstellungen.";
-"tip.hotkey" = "**⌥⇧T** — App von überall öffnen";
-"tip.translate" = "**⌘↵** — Text übersetzen";
-"tip.autocopy" = "Übersetzung wird **automatisch kopiert**";
-"onboarding.finish" = "Los geht's!";
+"ready.title" = "Bereit";
+"ready.subtitle" = "Englisch und Deutsch sind bereit. Weitere Sprachen findest du in den Einstellungen.";
+"tip.autocopy" = "Fertige Übersetzungen werden automatisch kopiert.";
+"onboarding.finish" = "Los geht’s";
 
 // MARK: - HistoryView
 "history.empty" = "Kein Verlauf";
@@ -58,7 +38,6 @@
 "a11y.targetlang" = "Zielsprache: %@";
 "a11y.swap.hint" = "Tauscht Quell- und Zielsprache";
 "a11y.charcount" = "%ld Zeichen eingegeben";
-"a11y.translate.hint" = "Übersetzt den eingegebenen Text";
 "a11y.history.hint" = "Tippen um diesen Eintrag wiederzuverwenden";
 
 // MARK: - SettingsView
@@ -103,7 +82,6 @@
 "model.setup.subtitle" = "Wähle einmal den Modellordner von LM Studio. Danach übersetzt Gemma direkt auf diesem Mac.";
 "model.setup.failed" = "Das Modell konnte nicht geladen werden. Wähle den Ordner „gemma-4-E4B-it-MLX-4bit“ erneut.";
 "model.setup.later" = "Später, erst mal mit Apple";
-"engine.gemma.help" = "Mit Gemma auf diesem Mac übersetzt";
 "engine.apple.help" = "Mit Apple Translation übersetzt, ohne Wortvorlieben";
 
 // MARK: - Word Preferences
@@ -113,7 +91,22 @@
 "preference.source" = "Ausgangswort";
 "preference.replaced" = "Statt";
 "preference.preferred" = "Bevorzugt";
-"preference.confirm" = "Vorliebe merken";
-"preference.dismiss" = "Verwerfen";
 "preference.save" = "Änderung speichern";
 "preference.delete" = "Vorliebe löschen";
+
+// MARK: - Two-column panel
+"lang.automatic" = "Automatisch erkennen";
+"copy" = "Übersetzung kopieren";
+"translating" = "Übersetzt…";
+"history.close" = "Verlauf schließen";
+"engine.apple" = "Mit Apple übersetzt";
+"a11y.source" = "Original";
+"a11y.result" = "Übersetzung";
+"preference.ask.before" = "";
+"preference.ask.after %@" = "künftig als %@?";
+"preference.no" = "Nein";
+"menu.settings" = "Einstellungen…";
+"menu.quit %@" = "%@ beenden";
+"feature.offline" = "Alles bleibt auf diesem Mac, ohne Konto und ohne Internet.";
+"feature.autotranslate" = "Übersetzt beim Tippen und Einfügen, ⌘↵ übersetzt sofort.";
+"feature.hotkey" = "⌥⇧T öffnet das Fenster von überall.";

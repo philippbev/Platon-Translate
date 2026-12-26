@@ -27,7 +27,7 @@ struct SettingsView: View {
                     ForEach(SupportedLanguage.all.filter {
                         !SupportedLanguage.validTargets(for: $0).isEmpty
                     }) { lang in
-                        Text("\(lang.flag) \(lang.displayName)").tag(lang)
+                        Text(lang.localizedName).tag(lang)
                     }
                 }
                 Picker(L("settings.targetlang"), selection: Binding(
@@ -35,7 +35,7 @@ struct SettingsView: View {
                     set: { state.targetLang = $0; state.manualLanguageSwap = true }
                 )) {
                     ForEach(SupportedLanguage.validTargets(for: state.sourceLang)) { lang in
-                        Text("\(lang.flag) \(lang.displayName)").tag(lang)
+                        Text(lang.localizedName).tag(lang)
                     }
                 }
             }
@@ -243,8 +243,7 @@ private struct LangPackRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(target.flag).font(.title3)
-            Text("English ↔ \(target.displayName)")
+            Text("\(SupportedLanguage.english.localizedName) ↔ \(target.localizedName)")
                 .font(.callout)
             Spacer()
             statusView
@@ -255,9 +254,7 @@ private struct LangPackRow: View {
     private var statusView: some View {
         switch combinedStatus {
         case .installed:
-            Label(L("pack.installed"), systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .font(.caption)
+            Text(L("pack.installed")).font(.callout).foregroundStyle(.secondary)
         case .downloading:
             HStack(spacing: 6) {
                 ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)

@@ -82,7 +82,6 @@ final class AppState {
     /// Offered below the result after the user corrected a word. Never saved without confirmation.
     var suggestion: WordPreference?
     var manualLanguageSwap = false
-    var detectedLang: SupportedLanguage? = nil
     var sourceLangLocked = false {
         didSet { defaults.set(sourceLangLocked, forKey: "sourceLangLocked") }
     }
@@ -184,18 +183,27 @@ final class AppState {
     private let sourceWordFinder: any SourceWordFinding
     private let packChecker: any LanguagePackChecking
     private static let correctionDebounceMs: Int = 900
-    private static let detectionDebounceMs: Int = 300
-    private static let autoTranslateDebounceMs: Int = 800
-    private static let retriggerDebounceMs: Int = 300
+    private static let autoTranslateDebounceMs: Int = 500
+    /// How long a result must stand unchanged before it goes to the history and the clipboard.
+    static let commitDelayMs: Int = 2_000
     private static let copiedHideSeconds: Double = 2
     private static let langEN = "en"
 
-    private var detectionDebounceTask: Task<Void, Never>?
     private var autoTranslateDebounceTask: Task<Void, Never>?
     private var activeTranslateTask: Task<Void, Never>?
     private var copiedHideTask: Task<Void, Never>?
     private var correctionTask: Task<Void, Never>?
     private var clipboardTask: Task<Void, Never>?
+    private var commitTask: Task<Void, Never>?
+    /// The source text the shown result belongs to; nil if the result is missing or outdated.
+    private var resultSource: String?
+    /// Results of a typing pause may be half sentences, so they are first only shown.
+    private var isCommitted = true
+    private var commitsImmediately = false
+    private var changeCountAtResult = 0
+    /// Last entry written after a typing pause or on closing. Continuing the same text replaces it,
+    /// starting a new text does not.
+    private var pausedEntry: HistoryEntry?
     private let pasteboard: NSPasteboard
     /// State of the clipboard after the current result was copied; nil if it was not copied.
     private var copiedChangeCount: Int?
@@ -210,7 +218,7 @@ final class AppState {
         didSet { defaults.set(autoTranslateOnPaste, forKey: "autoTranslateOnPaste") }
     }
 
-    var autoTranslateWhileTyping = false {
+    var autoTranslateWhileTyping = true {
         didSet { defaults.set(autoTranslateWhileTyping, forKey: "autoTranslateWhileTyping") }
     }
 
@@ -258,7 +266,8 @@ final class AppState {
         self.targetLangManuallySet = defaults.bool(forKey: "targetLangManuallySet")
         self.autoTranslateOnPaste = defaults.object(forKey: "autoTranslateOnPaste") == nil
             || defaults.bool(forKey: "autoTranslateOnPaste")
-        self.autoTranslateWhileTyping = defaults.bool(forKey: "autoTranslateWhileTyping")
+        self.autoTranslateWhileTyping = defaults.object(forKey: "autoTranslateWhileTyping") == nil
+            || defaults.bool(forKey: "autoTranslateWhileTyping")
         self.copyResultToClipboard = defaults.object(forKey: "copyResultToClipboard") == nil
             || defaults.bool(forKey: "copyResultToClipboard")
         self.onboardingCompleted = OnboardingStore(defaults: defaults).hasCompleted
@@ -438,15 +447,22 @@ final class AppState {
 
     // MARK: - Translation
 
-    func translate() {
+    /// - Parameter automatic: Started by a typing pause. The result is only shown at first and
+    ///   reaches the history and the clipboard once the input has settled.
+    func translate(automatic: Bool = false) {
         let text = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.count <= AppState.maxInputLength else { return }
+        autoTranslateDebounceTask?.cancel()
+        if automatic && !isTranslating && text == resultSource { return }
         if isTranslating {
+            if !automatic { commitsImmediately = true }
             guard text != textInTranslation else { return }
             cancelTranslation()
         }
 
         isTranslating = true
+        commitsImmediately = !automatic
+        commitTask?.cancel()
         textInTranslation = text
         dismissSuggestion()
         copiedChangeCount = nil
@@ -478,7 +494,6 @@ final class AppState {
             }
             guard !Task.isCancelled else { return }
 
-            detectedLang = nil
             manualLanguageSwap = false
 
             // Cache hit
@@ -486,19 +501,7 @@ final class AppState {
             let engine = localTranslator.isAvailable ? localTranslator.engine : .apple
             let request = TranslationRequest(text: text, source: sourceLang, target: targetLang, preferences: relevant)
             if let cached = translationCache[Self.cacheKey(request, engine: engine)] {
-                translatedText = cached
-                lastResult = TranslationResult(request: request, text: cached, engine: engine)
-                isTranslating = false
-                if copyResultToClipboard {
-                    writeToClipboard(cached)
-                    showCopied = true
-                    copiedHideTask?.cancel()
-                    copiedHideTask = Task {
-                        try? await Task.sleep(for: .seconds(AppState.copiedHideSeconds))
-                        guard !Task.isCancelled else { return }
-                        showCopied = false
-                    }
-                }
+                show(cached, for: request, engine: engine)
                 return
             }
 
@@ -510,39 +513,85 @@ final class AppState {
         }
     }
 
-    /// Called while user types — debounced 300ms for detection, 800ms for auto-translate.
-    func updateDetectedLang() {
+    /// Called on every change of the source text.
+    func sourceTextChanged() {
         let text = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         if isTranslating && text != textInTranslation { cancelTranslation() }
+        autoTranslateDebounceTask?.cancel()
+        if let pausedEntry, !text.hasPrefix(pausedEntry.source) { self.pausedEntry = nil }
         if text.isEmpty {
+            commitTask?.cancel()
             translatedText = ""
             lastResult = nil
+            resultSource = nil
+            isCommitted = true
+            errorMessage = nil
             dismissSuggestion()
-            detectedLang = nil
             return
         }
-
-        if !manualLanguageSwap && !sourceLangLocked {
-            detectionDebounceTask?.cancel()
-            detectionDebounceTask = Task {
-                try? await Task.sleep(for: .milliseconds(AppState.detectionDebounceMs))
-                guard !Task.isCancelled else { return }
-                if let detected = await detector.detect(sourceText),
-                   !SupportedLanguage.validTargets(for: detected).isEmpty {
-                    detectedLang = detected
-                }
-            }
-        } else {
-            detectedLang = nil
+        if text == resultSource {
+            if !isCommitted { scheduleCommit() }
+            return
         }
-
-        guard autoTranslateWhileTyping,
-              !sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        autoTranslateDebounceTask?.cancel()
+        commitTask?.cancel()
+        guard autoTranslateWhileTyping else { return }
         autoTranslateDebounceTask = Task {
             try? await Task.sleep(for: .milliseconds(AppState.autoTranslateDebounceMs))
             guard !Task.isCancelled else { return }
-            translate()
+            translate(automatic: true)
+        }
+    }
+
+    // MARK: - Showing and committing results
+
+    private func show(_ result: String, for request: TranslationRequest, engine: TranslationEngine) {
+        lastResult = TranslationResult(request: request, text: result, engine: engine)
+        translatedText = result
+        resultSource = request.text
+        isTranslating = false
+        isCommitted = false
+        changeCountAtResult = pasteboard.changeCount
+        if commitsImmediately { commitResult() } else { scheduleCommit() }
+    }
+
+    private func scheduleCommit() {
+        commitTask?.cancel()
+        commitTask = Task {
+            try? await Task.sleep(for: .milliseconds(AppState.commitDelayMs))
+            guard !Task.isCancelled else { return }
+            commitResult(afterPause: true)
+        }
+    }
+
+    /// Writes the finished result to the history and the clipboard, once per result.
+    private func commitResult(afterPause: Bool = false) {
+        guard !isCommitted, let request = lastResult?.request else { return }
+        commitTask?.cancel()
+        isCommitted = true
+        let entry = HistoryEntry(source: request.text, translation: translatedText,
+                                 from: request.source, to: request.target)
+        if let pausedEntry { history.remove(pausedEntry.id) }
+        history.add(entry)
+        pausedEntry = afterPause ? entry : nil
+        // Something the user copied in the meantime stays on the clipboard.
+        if copyResultToClipboard && pasteboard.changeCount == changeCountAtResult { copyResult() }
+    }
+
+    /// Closing the panel means the input is finished.
+    func panelClosed() {
+        if isTranslating { commitsImmediately = true } else { commitResult(afterPause: true) }
+    }
+
+    func copyResult() {
+        guard !translatedText.isEmpty else { return }
+        writeToClipboard(translatedText)
+        commitResult()
+        showCopied = true
+        copiedHideTask?.cancel()
+        copiedHideTask = Task {
+            try? await Task.sleep(for: .seconds(AppState.copiedHideSeconds))
+            guard !Task.isCancelled else { return }
+            showCopied = false
         }
     }
 
@@ -566,7 +615,6 @@ final class AppState {
         let request = TranslationRequest(text: pendingTranslationText, source: pendingSourceLang,
                                          target: pendingTargetLang, preferences: pendingPreferences)
         let cacheKey = Self.cacheKey(request, engine: engine)
-        lastResult = TranslationResult(request: request, text: result, engine: engine)
         // Remove existing entry for this key to avoid duplicate order entries.
         if let existing = translationCacheOrder.firstIndex(of: cacheKey) {
             translationCacheOrder.remove(at: existing)
@@ -577,35 +625,8 @@ final class AppState {
         }
         translationCache[cacheKey] = result
         translationCacheOrder.append(cacheKey)
-        translatedText = result
-        isTranslating = false
-        if copyResultToClipboard {
-            writeToClipboard(result)
-            showCopied = true
-            copiedHideTask?.cancel()
-            copiedHideTask = Task {
-                try? await Task.sleep(for: .seconds(AppState.copiedHideSeconds))
-                guard !Task.isCancelled else { return }
-                showCopied = false
-            }
-        }
-        history.add(HistoryEntry(
-            source: pendingTranslationText, translation: result,
-            from: pendingSourceLang, to: pendingTargetLang
-        ))
         manualLanguageSwap = false
-
-        if autoTranslateWhileTyping {
-            let latestText = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !latestText.isEmpty && latestText != pendingTranslationText {
-                autoTranslateDebounceTask?.cancel()
-                autoTranslateDebounceTask = Task {
-                    try? await Task.sleep(for: .milliseconds(AppState.retriggerDebounceMs))
-                    guard !Task.isCancelled else { return }
-                    translate()
-                }
-            }
-        }
+        show(result, for: request, engine: engine)
     }
 
     func translationDidFail(_ error: Error) {
@@ -619,43 +640,76 @@ final class AppState {
     }
 
     func swap() {
-        guard !isTranslating else { return }
         guard SupportedLanguage.supportedPairs.contains(LangPair(targetLang.id, sourceLang.id)) else { return }
-        // Capture both values first to avoid didSet side-effects during the swap
-        lastResult = nil
-        dismissSuggestion()
+        prepareLanguageChange()
+        // An outdated or missing translation cannot become the new source text.
+        let text = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let swapsTexts = !text.isEmpty && text == resultSource
+        if swapsTexts {
+            Swift.swap(&sourceText, &translatedText)
+            lastResult = nil
+            resultSource = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         let newSource = targetLang
         let newTarget = sourceLang
-        Swift.swap(&sourceText, &translatedText)
-        manualLanguageSwap = true
-        targetLangManuallySet = false
         // Set both atomically: assign target first (no pair-validation side effect),
         // then source (didSet checks pair validity but newTarget is already correct)
         targetLang = newTarget
         targetLangManuallySet = false   // reset flag set by targetLang.didSet
         sourceLang = newSource
-        manualLanguageSwap = true       // keep flag set correctly after sourceLang.didSet
+        manualLanguageSwap = true
+        if !swapsTexts { retranslate() }
+    }
+
+    /// nil = detect the source language automatically.
+    func selectSource(_ language: SupportedLanguage?) {
+        prepareLanguageChange()
+        sourceLangLocked = language != nil
+        manualLanguageSwap = false
+        if let language { sourceLang = language }
+        retranslate()
+    }
+
+    func selectTarget(_ language: SupportedLanguage) {
+        prepareLanguageChange()
+        targetLang = language
+        retranslate()
+    }
+
+    private func prepareLanguageChange() {
+        if isTranslating { cancelTranslation() }
+        commitResult()
+        dismissSuggestion()
+    }
+
+    private func retranslate() {
+        resultSource = nil
+        translate(automatic: true)
     }
 
     func showHistoryEntry(_ entry: HistoryEntry) {
         cancelTranslation()
+        commitResult()
         lastResult = nil
         dismissSuggestion()
-        sourceText = entry.source
-        translatedText = entry.translation
+        errorMessage = nil
         sourceLang = entry.from
         targetLang = entry.to
+        sourceText = entry.source
+        translatedText = entry.translation
+        resultSource = entry.source.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func clear() {
-        detectionDebounceTask?.cancel()
         autoTranslateDebounceTask?.cancel()
         activeTranslateTask?.cancel()
         copiedHideTask?.cancel()
+        commitTask?.cancel()
         cancelTranslation()
         lastResult = nil
+        resultSource = nil
+        isCommitted = true
         dismissSuggestion()
-        detectedLang = nil
         sourceText = ""
         translatedText = ""
         errorMessage = nil
@@ -673,6 +727,7 @@ final class AppState {
         translatedText = text
         dismissSuggestion()
         guard let lastResult, !isTranslating else { return }
+        if !isCommitted { scheduleCommit() }
         clipboardTask = Task {
             try? await Task.sleep(for: .milliseconds(AppState.clipboardDebounceMs))
             guard !Task.isCancelled else { return }
@@ -699,6 +754,12 @@ final class AppState {
         guard !Task.isCancelled, translatedText == edited else { return }
         suggestion = WordPreference(source: word, replaced: correction.replaced, preferred: correction.preferred,
                                     from: result.request.source.id, to: result.request.target.id)
+    }
+
+    /// The corrected words in the result, marked while the suggestion is offered.
+    var correctedRange: NSRange? {
+        guard suggestion != nil, let lastResult else { return nil }
+        return CorrectionDetector.changedRange(from: lastResult.text, to: translatedText)
     }
 
     func confirmSuggestion() {
