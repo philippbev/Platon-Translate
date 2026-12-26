@@ -5,27 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  interface:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
-        with: { xcode-version: '26' }
-      - name: Build
-        run: |
-          SNAPSHOT_ONLY=none bash .github/scripts/snapshots.sh out || true
-      - name: Operation check and pictures
-        run: |
-          app=.build/snapshots/SwiftTranslateSnapshots.app/Contents/MacOS/SwiftTranslate
-          SNAPSHOT_ONLY=check SNAPSHOT_DIR=$PWD/out $app -AppleLanguages "(de)" | grep -v ^system || true
-          for lang in de en; do
-            SNAPSHOT_ONLY=01,02,03,04,05,06,07,08,10,11,12,14,15 SNAPSHOT_DIR=$PWD/out/$lang $app -AppleLanguages "($lang)" | grep -v ^system || true
-          done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: pictures, path: out }
   install:
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
@@ -49,16 +31,20 @@ jobs:
           spctl --status; spctl -a -vv "/Applications/Platon Translate.app" || true
           codesign --verify --deep --strict "/Applications/Platon Translate.app"
       - name: First start on a fresh Mac
+        timeout-minutes: 6
         run: |
           set -x
-          open "/Applications/Platon Translate.app" || true
-          sleep 8; pgrep -fl "Platon Translate" || echo "blocked by Gatekeeper"
-          screencapture -x blocked.png || true
-          pkill -x CoreServicesUIAgent || true
-          "/Applications/Platon Translate.app/Contents/MacOS/SwiftTranslate" & sleep 12
+          app="/Applications/Platon Translate.app"
+          open "$app" & sleep 15
+          pgrep -fl "Platon Translate.app/Contents" || echo "blocked by Gatekeeper"
+          perl -e 'alarm 20; exec @ARGV' screencapture -x blocked.png || true
+          pkill -x CoreServicesUIAgent || true; pkill -x open || true
+          # What "Open Anyway" does for the user
+          xattr -dr com.apple.quarantine "$app"
+          open "$app" & sleep 15
           pgrep -fl "Platon Translate" || echo "not running"
-          screencapture -x started.png || true
-          brew uninstall --cask philippbev/platon-translate/platon-translate
+          perl -e 'alarm 20; exec @ARGV' screencapture -x started.png || true
+          perl -e 'alarm 120; exec @ARGV' brew uninstall --cask philippbev/platon-translate/platon-translate
           pgrep -fl "Platon Translate" || echo "quit by uninstall"; ls /Applications | grep -i platon || echo removed
           ls ~/Library/Logs/DiagnosticReports | grep -i swifttr || echo "no crash"
       - uses: actions/upload-artifact@v4
