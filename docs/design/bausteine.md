@@ -2,7 +2,7 @@
 
 Auszug aus dem Designsystem, Stand 26.12.2026, Palette Rußtinte. Farben und Maße stehen in tokens.json.
 
-Platon Translate ist ein Übersetzer in der Menüleiste des Mac. Diese Seite hält fest, wie die App aussieht und spricht. Maße, Schriftgrößen und Bausteine stammen aus dem laufenden Prototyp. Name, Farben, Silhouette und Icon gehören zum neuen Thema **Platon** und sind noch nicht in der App. Dort steht bis zum Umbau „SwiftTranslate“.
+Platon Translate ist ein Übersetzer in der Menüleiste des Mac. Diese Seite hält fest, wie die App aussieht und spricht. Name, Farben, Silhouette und Icon gehören zum Thema **Platon** und sind in der App umgesetzt.
 
 ## Drei Grundsätze
 

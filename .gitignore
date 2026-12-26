@@ -11,3 +11,4 @@ xcuserdata/
 *.app/
 *.dmg
 dmg_staging/
+dist/
