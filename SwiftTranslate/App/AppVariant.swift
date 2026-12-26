@@ -1,12 +1,15 @@
 import AppKit
 
-/// The prototype runs next to the installed app and must not be mistaken for it.
+/// The prototype has its own bundle ID and default shortcut, so it can run next to the installed app.
 enum AppVariant {
     static let isPrototype = Bundle.main.bundleIdentifier?.hasSuffix(".Prototype") == true
-    static let name = isPrototype ? "SwiftTranslate Prototyp" : "SwiftTranslate"
+    static let name = "Platon Translate"
 
     /// Monochrome template image, so the menu bar colors it.
     static var menuBarImage: NSImage? {
-        NSImage(systemSymbolName: isPrototype ? "character.book.closed" : "character.bubble.fill", accessibilityDescription: name)
+        let image = Bundle.appResources.image(forResource: "MenuBarTemplate")
+        image?.isTemplate = true
+        image?.accessibilityDescription = name
+        return image
     }
 }

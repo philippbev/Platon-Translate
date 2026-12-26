@@ -61,7 +61,7 @@ struct OnboardingView: View {
     }
 
     private var welcome: some View {
-        SetupPage(title: "SwiftTranslate", subtitle: L("onboarding.welcome.subtitle")) {
+        SetupPage(title: AppVariant.name, subtitle: L("onboarding.welcome.subtitle")) {
             Label(L("feature.offline"), systemImage: "lock")
             Label(L("feature.autotranslate"), systemImage: "text.cursor")
             Label(L("feature.hotkey"), systemImage: "keyboard")

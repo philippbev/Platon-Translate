@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds the local test app "SwiftTranslate Prototyp" (Apple silicon only, ad-hoc signed).
+# Builds the local test app "Platon Translate" (Apple silicon only, ad-hoc signed).
 set -euo pipefail
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
   echo "Usage: bash .github/scripts/bundle-prototype.sh OUTPUT_DIR [MLX_METALLIB]" >&2
   exit 2
 fi
-app="$1/SwiftTranslate Prototyp.app"
+app="$1/Platon Translate.app"
 # mlx-swift 0.33.1 contains MLX 0.32.5. Its Metal library must have exactly this version.
 # Compiling it needs Xcode's Metal toolchain; LM Studio ships the same library prebuilt.
 mlx_version=0.32.5
@@ -28,8 +28,7 @@ done
 mkdir -p "$app/Contents/Resources/mlx-swift_Cmlx.bundle"
 cp "$metallib" "$app/Contents/Resources/mlx-swift_Cmlx.bundle/default.metallib"
 info="$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.philippbev.SwiftTranslate.Prototype" \
-  -c "Set :CFBundleName SwiftTranslate Prototyp" -c "Set :CFBundleDisplayName SwiftTranslate Prototyp" "$info"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.philippbev.SwiftTranslate.Prototype" "$info"
 codesign --deep --force --sign - --entitlements SwiftTranslate/Support/SwiftTranslate.entitlements "$app"
 codesign --verify --deep --strict "$app"
 printf 'Prototype: %s\n' "$app"

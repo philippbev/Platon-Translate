@@ -398,14 +398,14 @@ enum Snapshots {
 
     /// The menu bar icons of the installed app and the prototype side by side.
     private static func icons() throws {
-        let view = HStack(spacing: 28) {
-            ForEach(["character.bubble.fill", "character.book.closed"], id: \.self) { Image(systemName: $0).font(.system(size: 15)) }
+        let icon = Image(nsImage: AppVariant.menuBarImage ?? NSImage())
+        let view = HStack(spacing: 0) {
+            icon.padding(16).foregroundStyle(.black).background(Color(white: 0.9))
+            icon.padding(16).foregroundStyle(.white).background(Color(white: 0.15))
         }
-        .padding(16)
-        .background(.white)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 4
-        if let image = renderer.cgImage { try write(NSBitmapImageRep(cgImage: image), "09_menuesymbol_alt_neu") }
+        if let image = renderer.cgImage { try write(NSBitmapImageRep(cgImage: image), "09_menuesymbol") }
     }
 }
 #endif
