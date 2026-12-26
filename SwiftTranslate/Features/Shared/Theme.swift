@@ -15,28 +15,38 @@ enum Theme {
 
     static let surfaceShape = RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
 
-    // One color per role, with its light and dark value. For now the system's neutral colors, which adapt by
-    // themselves; `color(light, dark)` makes one of the app's own.
-    static let panel = NSColor.windowBackgroundColor
-    static let surface = NSColor.quinaryLabel
-    static let field = NSColor.quaternaryLabelColor
-    static let ink = NSColor.labelColor
-    static let inkMuted = NSColor.secondaryLabelColor
-    static let placeholder = NSColor.placeholderTextColor
-    /// At most one filled area per view.
-    static let accent = NSColor.controlAccentColor
-    static let onAccent = NSColor.alternateSelectedControlTextColor
-    static let onAccentMuted = NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.8)
-    /// Behind the corrected word.
-    static let highlight = NSColor.controlAccentColor.withAlphaComponent(0.2)
-    static let danger = NSColor.systemRed
+    // Soot ink: black, white and neutral gray. One color per role, each with its light and dark value.
+    static let panel = color(0xf6f6f7, 0x242426)
+    static let surface = color(0xeaeaec, 0x313134)
+    static let field = color(0xdbdbdf, 0x434348)
+    static let ink = color(0x1a1a1c, 0xf0f0f2)
+    static let inkMuted = color(0x59595f, 0xb9b9bf)
+    static let placeholder = color(0x6a6a70, 0xa0a0a6)
+    /// Separators, only in the settings.
+    static let line = color(0xd3d3d8, 0x48484d)
+    /// Nearly white in the dark appearance, so everything on it needs `onAccent`. At most one filled area per view.
+    /// AccentColor in Assets.xcassets is for the system's own menus, tabs and focus rings: in the dark appearance
+    /// a medium gray, because the system always writes white on it.
+    /// An accent color chosen in the System Settings wins, with the system's text color on it.
+    static let accent = color(0x1f1f23, 0xededf0, ifChosen: .controlAccentColor)
+    static let onAccent = color(0xffffff, 0x1a1a1c, ifChosen: .alternateSelectedControlTextColor)
+    static let onAccentMuted = color(0xd2d2d8, 0x4c4c52, ifChosen: .alternateSelectedControlTextColor)
+    /// Behind the corrected word and selected text.
+    static let highlight = color(0xcfcfd6, 0x5a5a62)
+    static let danger = color(0xa8281c, 0xffa396)
 
-    static func color(_ light: Int, _ dark: Int) -> NSColor {
+    private static var hasChosenAccent: Bool { UserDefaults.standard.object(forKey: "AppleAccentColor") != nil }
+
+    private static func color(_ light: Int, _ dark: Int, ifChosen chosen: NSColor? = nil) -> NSColor {
         func rgb(_ value: Int) -> NSColor {
             NSColor(srgbRed: CGFloat(value >> 16 & 0xff) / 255, green: CGFloat(value >> 8 & 0xff) / 255,
                     blue: CGFloat(value & 0xff) / 255, alpha: 1)
         }
-        return NSColor(name: nil) { rgb($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light) }
+        let (light, dark) = (rgb(light), rgb(dark))
+        return NSColor(name: nil) {
+            if let chosen, hasChosenAccent { return chosen }
+            return $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        }
     }
 }
 
@@ -115,5 +125,42 @@ private struct ProminentButton: ViewModifier {
             .tint(.theme(Theme.accent))
             // Disabled or in the background, the button has no accent color.
             .foregroundStyle(appearsActive && isEnabled ? AnyShapeStyle(.theme(Theme.onAccent)) : AnyShapeStyle(.primary))
+    }
+}
+
+/// The system's switch always has a white knob, which would vanish on the nearly white accent color of the
+/// dark appearance. On is filled, off is only an outline, so the state is clear without any color.
+struct InkSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        LabeledContent {
+            Button { configuration.isOn.toggle() } label: { InkSwitch(isOn: configuration.isOn) }
+                .buttonStyle(.plain)
+        } label: {
+            configuration.label
+        }
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+        }
+    }
+}
+
+private struct InkSwitch: View {
+    @Environment(\.isEnabled) private var isEnabled
+    let isOn: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(.theme(Theme.accent).opacity(isOn ? 1 : 0))
+            .strokeBorder(.theme(isOn ? Theme.accent : Theme.inkMuted), lineWidth: 1.5)
+            .overlay(alignment: isOn ? .trailing : .leading) {
+                Capsule()
+                    .fill(.theme(isOn ? Theme.onAccent : Theme.inkMuted))
+                    .frame(width: 19, height: 10)
+                    .padding(3)
+            }
+            .frame(width: 36, height: 16)
+            .contentShape(.capsule)
+            .opacity(isEnabled ? 1 : 0.4)
+            .quickAnimation(value: isOn)
     }
 }

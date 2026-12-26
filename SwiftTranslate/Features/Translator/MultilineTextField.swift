@@ -62,6 +62,7 @@ struct MultilineTextField: NSViewRepresentable {
         tv.textContainerInset = Theme.textInset
         tv.drawsBackground = false
         tv.insertionPointColor = Theme.accent
+        tv.selectedTextAttributes = [.backgroundColor: Theme.highlight]
         tv.setAccessibilityLabel(label)
         sv.documentView = tv
         return sv

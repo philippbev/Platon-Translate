@@ -54,6 +54,13 @@ enum Snapshots {
 
         for scheme in ["hell", "dunkel"] {
             NSApp.appearance = NSAppearance(named: scheme == "hell" ? .aqua : .darkAqua)
+            NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+                for (name, color) in [("accent", NSColor.controlAccentColor), ("selection", .selectedContentBackgroundColor),
+                                      ("text on it", .alternateSelectedControlTextColor), ("menu text", .selectedMenuItemTextColor),
+                                      ("text selection", .selectedTextBackgroundColor), ("focus ring", .keyboardFocusIndicatorColor)] {
+                    print("system \(name) \(scheme): \(color.usingColorSpace(.sRGB)?.description ?? "-")")
+                }
+            }
             try await panel("01_wort_\(scheme)") { fill($0, word) }
             try await panel("02_satz_\(scheme)") { fill($0, sentence) }
             try await panel("03_mail_\(scheme)") { fill($0, mail) }

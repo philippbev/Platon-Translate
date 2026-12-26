@@ -12,7 +12,9 @@ extension NSWindow {
             let page = NSHostingController(rootView: view.environment(state)
                 .scrollContentBackground(.hidden)
                 .frame(width: 500)
-                .background(.theme(Theme.panel)))
+                .background(.theme(Theme.panel))
+                .listRowSeparatorTint(.theme(Theme.line))
+                .toggleStyle(InkSwitchStyle()))
             page.sizingOptions = .preferredContentSize
             page.title = title
             let item = NSTabViewItem(viewController: page)

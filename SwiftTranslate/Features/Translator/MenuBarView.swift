@@ -341,6 +341,7 @@ private struct ResultBar: View {
             case .notConfigured, .failed:
                 Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
                     .buttonStyle(.link)
+                    .foregroundStyle(.theme(Theme.accent))
             case .loading:
                 Text(L("model.status.loading"))
             case .unloaded:
