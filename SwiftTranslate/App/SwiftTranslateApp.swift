@@ -24,7 +24,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let screenMargin: CGFloat = 8
 
     private var statusItem: NSStatusItem?
-    private var panel: PopoverPanel?
+    /// Set outside of this class only by the operation check in Snapshots.
+    var panel: PopoverPanel?
     private(set) var appState_: AppState?
     private var settingsWindow: NSWindow?
     private var clickOutsideMonitor: Any?
@@ -166,7 +167,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // Focus the input text view. Retry a few times because SwiftUI lays out
         // the view tree asynchronously and the panel needs to be key first.
-        focusInputField(in: panel, attempt: 0)
+        focusInput()
 
         // Short delay so the click that opened the panel doesn't immediately close it
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
@@ -194,23 +195,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    /// After leaving the history, typing continues in the original.
+    /// When the panel opens and after leaving the history, typing goes to the original.
+    /// The next text replaces the previous one, as in Spotlight.
     func focusInput() {
-        guard let panel else { return }
-        focusInputField(in: panel, attempt: 0)
+        focus(NSTextView.self, where: { $0.isEditable }) { $0.selectAll(nil) }
     }
 
-    private func focusInputField(in panel: NSPanel, attempt: Int) {
-        guard attempt < 8, panel.isVisible else { return }
-        if let tv = panel.contentView?.firstDescendant(ofType: NSTextView.self, where: { $0.isEditable }) {
-            panel.makeFirstResponder(tv)
-            // The next text replaces the previous one, as in Spotlight.
-            if panel.firstResponder === tv { tv.selectAll(nil); return }
+    /// The arrow keys and Return go to the list. SwiftUI's own focus does not reach it in this panel.
+    func focusHistory() {
+        focus(NSTableView.self)
+    }
+
+    private func focus<T: NSView>(_ type: T.Type, attempt: Int = 0, where predicate: @escaping (T) -> Bool = { _ in true },
+                                  then action: @escaping (T) -> Void = { _ in }) {
+        guard attempt < 8, let panel, panel.isVisible else { return }
+        if let view = panel.contentView?.firstDescendant(ofType: type, where: predicate),
+           panel.makeFirstResponder(view), panel.firstResponder === view {
+            action(view)
+            return
         }
-        let delay = 0.05 * Double(attempt + 1)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak panel] in
-            guard let self, let panel else { return }
-            self.focusInputField(in: panel, attempt: attempt + 1)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(attempt + 1)) { [weak self] in
+            self?.focus(type, attempt: attempt + 1, where: predicate, then: action)
         }
     }
 

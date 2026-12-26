@@ -103,6 +103,7 @@ enum Snapshots {
         panel.setContent(MenuBarView { [weak panel] in panel?.setContentHeight($0) }.environment(state))
         panel.setFrameTopLeftPoint(NSPoint(x: backdrop.frame.minX + 70, y: backdrop.frame.maxY - margin))
         show(panel)
+        AppDelegate.shared?.panel = panel
         let pause = Duration.milliseconds(500)
         func report(_ name: String, _ passed: Bool) {
             print("\(passed ? "OK    " : "FAILED") \(name) [focus \(panel.firstResponder.map { String(describing: type(of: $0)) } ?? "none"), active \(NSApp.isActive)]")

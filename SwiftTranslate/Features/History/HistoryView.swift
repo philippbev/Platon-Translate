@@ -6,7 +6,6 @@ struct HistoryView: View {
     @Environment(AppState.self) private var state
     @State private var selection: HistoryEntry.ID?
     @State private var hovered: HistoryEntry.ID?
-    @FocusState private var isListFocused: Bool
     private static let rowHeight: CGFloat = 46
     private static let maxHeight: CGFloat = 400
 
@@ -61,14 +60,13 @@ struct HistoryView: View {
         .padding(.horizontal, -10)
         .environment(\.defaultMinListRowHeight, Self.rowHeight)
         .frame(idealHeight: min(CGFloat(entries.count) * Self.rowHeight + 12, Self.maxHeight), maxHeight: .infinity)
-        .focused($isListFocused)
         // Return on the selected row
         .contextMenu(forSelectionType: HistoryEntry.ID.self) { _ in } primaryAction: { ids in
             if let entry = entries.first(where: { ids.contains($0.id) }) { open(entry) }
         }
         .onAppear {
             selection = entries.first?.id
-            isListFocused = true
+            AppDelegate.shared?.focusHistory()
         }
     }
 
