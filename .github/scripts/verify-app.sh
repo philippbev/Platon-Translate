@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -lt 1 ]; then
-  echo "Usage: bash .github/scripts/verify-app.sh APP [--universal]" >&2
+if [ "$#" -ne 1 ]; then
+  echo "Usage: bash .github/scripts/verify-app.sh APP" >&2
   exit 2
 fi
 app_path="$1"
@@ -29,10 +29,11 @@ for locale in en de; do
   fi
 done
 [ -f "$app_path/Contents/Resources/AppIcon.icns" ]
-if [ "$#" -eq 2 ] && [ "$2" = --universal ]; then
-  archs=$(lipo -archs "$app_path/Contents/MacOS/SwiftTranslate")
-  [[ " $archs " = *" arm64 "* && " $archs " = *" x86_64 "* ]] || { echo "Missing universal architecture: $archs" >&2; exit 1; }
-fi
+# Without these, the app starts but Gemma cannot run.
+[ -f "$app_path/Contents/Resources/mlx-swift_Cmlx.bundle/default.metallib" ] || { echo "Missing MLX Metal library" >&2; exit 1; }
+[ -d "$app_path/Contents/Resources/swift-transformers_Hub.bundle" ] || { echo "Missing tokenizer resources" >&2; exit 1; }
+archs=$(lipo -archs "$app_path/Contents/MacOS/SwiftTranslate")
+[ "$archs" = arm64 ] || { echo "Unexpected architectures: $archs" >&2; exit 1; }
 minimum=$(plutil -extract LSMinimumSystemVersion raw "$info")
 build_info=$(xcrun vtool -show-build "$app_path/Contents/MacOS/SwiftTranslate")
 printf '%s\n' "$build_info" | awk -v expected="$minimum" '

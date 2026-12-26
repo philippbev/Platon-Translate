@@ -23,8 +23,8 @@ jobs:
       - name: Save candidate
         uses: actions/upload-artifact@v4
         with:
-          name: SwiftTranslate-install-candidate
+          name: Platon-Translate-install-candidate
           path: |
-            .build/candidate/SwiftTranslate.dmg
+            .build/candidate/*.dmg
             .build/candidate/SHA256.txt
           retention-days: 7

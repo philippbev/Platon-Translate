@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -ne 2 ]; then
-  echo "Usage: bash .github/scripts/bundle-app.sh BUILD_DIR OUTPUT_APP" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+  echo "Usage: bash .github/scripts/bundle-app.sh BUILD_DIR OUTPUT_APP [MLX_METALLIB]" >&2
   exit 2
 fi
 build_dir="$1"
@@ -22,6 +22,14 @@ mkdir -p "$output_app/Contents/MacOS" "$output_app/Contents/Resources"
 cp "$build_dir/SwiftTranslate" "$output_app/Contents/MacOS/SwiftTranslate"
 cp -R "$build_dir/SwiftTranslate_SwiftTranslate.bundle" "$output_app/Contents/Resources/"
 cp -R "$build_dir/KeyboardShortcuts_KeyboardShortcuts.bundle" "$output_app/Contents/Resources/"
+# Gemma needs these: the tokenizer's resources and the Metal library of MLX.
+for bundle in "$build_dir"/swift-transformers_*.bundle "$build_dir"/swift-crypto_*.bundle; do
+  if [ -e "$bundle" ]; then cp -R "$bundle" "$output_app/Contents/Resources/"; fi
+done
+if [ "$#" -eq 3 ]; then
+  mkdir -p "$output_app/Contents/Resources/mlx-swift_Cmlx.bundle"
+  cp "$3" "$output_app/Contents/Resources/mlx-swift_Cmlx.bundle/default.metallib"
+fi
 cp SwiftTranslate/Resources/AppIcon.icns "$output_app/Contents/Resources/"
 # The accent color for the system's own controls
 xcrun actool SwiftTranslate/Support/Assets.xcassets --compile "$output_app/Contents/Resources" --platform macosx \
