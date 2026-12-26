@@ -147,11 +147,20 @@ private struct LocalModelSection: View {
 private struct PreferencesSection: View {
     @Environment(AppState.self) private var state
 
+    /// The fields stay out of the way while the window opens. Otherwise the first one takes the
+    /// focus and the page opens scrolled down.
+    @State private var acceptsFocus = false
+
     var body: some View {
         if state.preferences.preferences.isEmpty {
             Text(L("preference.empty")).font(.callout).foregroundStyle(.secondary)
         } else {
             ForEach(state.preferences.preferences) { PreferenceRow(preference: $0) }
+                .disabled(!acceptsFocus)
+                .task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    acceptsFocus = true
+                }
         }
     }
 }
