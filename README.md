@@ -14,7 +14,15 @@ Your text stays on your Mac. The translation comes from Gemma 4, a language mode
 
 In German, a *Termin* can be a meeting with colleagues or an appointment with the dentist. Translators often pick the wrong one.
 
-So you can simply correct the translation. Change "appointment" to "meeting", and Platon Translate asks whether to remember that. From then on it uses your word when the sentence is about work, and leaves the dentist alone. This part needs Gemma, because Apple's translation can't be taught.
+So you can teach it. The translation on the right isn't just output, you can edit it like any other text:
+
+1. Click into the translation and replace the word, for example "appointment" with "meeting".
+2. A moment later, the app asks below the text: "Translate *Termin* as meeting from now on?" It finds the German word on its own. If it picked the wrong one, click it and type the right one.
+3. Choose **Remember**, or **No** if the change was only meant for this one sentence.
+
+It asks when you swap a word or a short phrase of up to three words. If you rewrite the whole sentence, it stays quiet. If the app copies results for you, the clipboard gets your corrected version too.
+
+From then on, Platon Translate uses your word when the sentence is about work, and leaves the dentist alone. Your words are listed in the settings under **Words**, where you can change or delete them. All of this needs Gemma, because Apple's translation can't be taught.
 
 ## What else it does
 
