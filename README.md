@@ -50,7 +50,7 @@ There is no finished download yet, so for now you build the app yourself. You ne
 
 3. Open `dist/local/Platon Translate.app` and choose the model folder. LM Studio usually keeps it in `~/.lmstudio/models/lmstudio-community/`. If you'd rather use Apple's translation, choose "Later" here and skip step 1.
 
-Then press `⌥⇧G` and type something. You can change the shortcut in the settings, which you find by right-clicking the menu bar icon.
+Then press `⌥⇧T` and type something. You can change the shortcut in the settings, which you find by right-clicking the menu bar icon.
 
 If the build says that no Metal library was found, your LM Studio contains a different version of MLX than the app needs. Pass the path of an `mlx.metallib` from MLX 0.32.5 as a second argument.
 

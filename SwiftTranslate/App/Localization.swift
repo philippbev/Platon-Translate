@@ -3,9 +3,7 @@ import Foundation
 /// Looks up a localized string from the SPM resource bundle (Bundle.module).
 /// Use this instead of NSLocalizedString() which only searches the main bundle.
 func L(_ key: String) -> String {
-    let text = NSLocalizedString(key, bundle: .appResources, comment: "")
-    // The onboarding texts name the default shortcut.
-    return AppVariant.isPrototype ? text.replacingOccurrences(of: "⌥⇧T", with: "⌥⇧G") : text
+    NSLocalizedString(key, bundle: .appResources, comment: "")
 }
 
 extension Bundle {
