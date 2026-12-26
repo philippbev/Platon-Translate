@@ -39,25 +39,30 @@ The interface comes in English and German. The pictures show the German one.
 
 ## Try it
 
-There is no finished download yet, so for now you build the app yourself. You need macOS 26, a Mac with Apple silicon, Xcode 26 and [LM Studio](https://lmstudio.ai).
+You need macOS 26 and a Mac with Apple silicon. With [Homebrew](https://brew.sh):
 
-1. In LM Studio, download the model [`lmstudio-community/gemma-4-E4B-it-MLX-4bit`](https://huggingface.co/lmstudio-community/gemma-4-E4B-it-MLX-4bit).
+```bash
+brew tap philippbev/platon-translate https://github.com/philippbev/Platon-Translate
+brew install --cask philippbev/platon-translate/platon-translate
+```
 
-2. Build the app:
+Or download the DMG from the [releases page](https://github.com/philippbev/platon-translate/releases/latest) and drag the app to your Applications folder.
 
-   ```bash
-   git clone https://github.com/philippbev/platon-translate.git
-   cd platon-translate
-   bash .github/scripts/bundle-prototype.sh dist/local
-   ```
+The app is not notarized by Apple, so macOS blocks the first start. Open it once, click **Done** in the message, then allow it under **System Settings → Privacy & Security → Open Anyway**. You have to do this again after an update.
 
-3. Open `dist/local/Platon Translate.app` and choose the model folder. LM Studio usually keeps it in `~/.lmstudio/models/lmstudio-community/`. If you'd rather use Apple's translation, choose "Later" here and skip step 1.
+For Gemma, download the model [`lmstudio-community/gemma-4-E4B-it-MLX-4bit`](https://huggingface.co/lmstudio-community/gemma-4-E4B-it-MLX-4bit) in [LM Studio](https://lmstudio.ai). At the first start, choose its folder. LM Studio usually keeps it in `~/.lmstudio/models/lmstudio-community/`. If you'd rather use Apple's translation, choose "Later".
 
 Then press `⌥⇧T` and type something. You can change the shortcut in the settings, which you find by right-clicking the menu bar icon.
 
-If the build says that no Metal library was found, your LM Studio contains a different version of MLX than the app needs. Pass the path of an `mlx.metallib` from MLX 0.32.5 as a second argument.
+### Build it yourself
 
-The [releases page](https://github.com/philippbev/platon-translate/releases) still has SwiftTranslate, the app this one grew out of. It only uses Apple's translation and looks quite different.
+With Xcode 26, this builds the same DMG as on the releases page:
+
+```bash
+git clone https://github.com/philippbev/platon-translate.git
+cd platon-translate
+bash .github/scripts/package-app.sh dist/package
+```
 
 ## For the curious
 
