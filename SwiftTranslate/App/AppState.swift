@@ -206,6 +206,8 @@ final class AppState {
     /// Last entry written after a typing pause or on closing. Continuing the same text replaces it,
     /// starting a new text does not.
     private var pausedEntry: HistoryEntry?
+    /// The history entry of the shown result, so that corrections reach it too.
+    private var committedEntry: HistoryEntry?
     private let pasteboard: NSPasteboard
     /// State of the clipboard after the current result was copied; nil if it was not copied.
     private var copiedChangeCount: Int?
@@ -214,6 +216,7 @@ final class AppState {
     private var translationCacheOrder: [String] = []
     private let translationCacheLimit = 50
     static let maxInputLength = 5_000
+    private static var tooLongMessage: String { String(format: L("error.text.toolong %@"), maxInputLength.formatted()) }
 
     // MARK: Settings
     var autoTranslateOnPaste: Bool = true {
@@ -538,6 +541,18 @@ final class AppState {
             dismissSuggestion()
             return
         }
+        if text.count > AppState.maxInputLength {
+            // The translation of an earlier text must not stand next to one that is not translated.
+            commitTask?.cancel()
+            translatedText = ""
+            lastResult = nil
+            resultSource = nil
+            isCommitted = true
+            errorMessage = Self.tooLongMessage
+            dismissSuggestion()
+            return
+        }
+        if errorMessage == Self.tooLongMessage { errorMessage = nil }
         if text == resultSource {
             if !isCommitted { scheduleCommit() }
             return
@@ -569,6 +584,7 @@ final class AppState {
         resultSource = request.text
         isTranslating = false
         isCommitted = false
+        committedEntry = nil
         changeCountAtResult = pasteboard.changeCount
         if commitsImmediately { commitResult() } else { scheduleCommit() }
     }
@@ -592,6 +608,7 @@ final class AppState {
         if let pausedEntry { history.remove(pausedEntry.id) }
         history.add(entry)
         pausedEntry = afterPause ? entry : nil
+        committedEntry = entry
         // Something the user copied in the meantime stays on the clipboard.
         if copyResultToClipboard && pasteboard.changeCount == changeCountAtResult { copyResult() }
     }
@@ -751,6 +768,7 @@ final class AppState {
             try? await Task.sleep(for: .milliseconds(AppState.clipboardDebounceMs))
             guard !Task.isCancelled else { return }
             copyCorrection(text)
+            recordCorrection(text)
         }
         correctionTask = Task {
             try? await Task.sleep(for: .milliseconds(AppState.correctionDebounceMs))
@@ -793,6 +811,17 @@ final class AppState {
         writeToClipboard(text)
     }
 
+    /// Updates the entry of a result that is already in the history, unless it was deleted there.
+    private func recordCorrection(_ text: String) {
+        guard isCommitted, !text.isEmpty, let old = committedEntry,
+              history.entries.contains(where: { $0.id == old.id }) else { return }
+        let entry = HistoryEntry(source: old.source, translation: text, from: old.from, to: old.to)
+        history.remove(old.id)
+        history.add(entry)
+        if pausedEntry?.id == old.id { pausedEntry = entry }
+        committedEntry = entry
+    }
+
     func dismissSuggestion() {
         clipboardTask?.cancel()
         correctionTask?.cancel()
@@ -802,7 +831,7 @@ final class AppState {
     // MARK: - Private
 
     private func writeToClipboard(_ text: String) {
-        guard !text.isEmpty, text.count <= AppState.maxInputLength else { return }
+        guard !text.isEmpty else { return }
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
         copiedChangeCount = pasteboard.changeCount

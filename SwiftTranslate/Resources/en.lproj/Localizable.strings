@@ -7,6 +7,7 @@
 "copied" = "Copied";
 "history.clear.all" = "Clear all";
 "error.translation.failed" = "Translation failed. Please try again.";
+"error.text.toolong %@" = "The text is too long. The limit is %@ characters.";
 "error.session.unavailable" = "Translation could not start. Please try again. If needed, check the language packs in Settings.";
 "error.pack.missing" = "Language pack not installed. Download it in Settings → Language Packs.";
 
