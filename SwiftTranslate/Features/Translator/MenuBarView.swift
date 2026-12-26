@@ -52,6 +52,7 @@ struct ModelSetupView: View {
             }
         } actions: {
             Button(L("model.setup.later")) { state.localModel.skipSetup() }
+                .quietButton()
             Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
                 .prominentButton()
                 .keyboardShortcut(.defaultAction)
@@ -288,7 +289,7 @@ private struct ResultBar: View {
                     .prominentButton()
                     .disabled(state.suggestion?.isValid != true)
                 Button(L("preference.no")) { state.dismissSuggestion() }
-                    .buttonStyle(.bordered)
+                    .quietButton()
             } else {
                 status.font(.callout).foregroundStyle(.theme(Theme.inkMuted)).lineLimit(1)
             }

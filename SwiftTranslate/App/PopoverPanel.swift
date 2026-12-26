@@ -40,7 +40,7 @@ final class PopoverPanel: NSPanel {
         let host = NSHostingView(rootView: content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(.theme(Theme.ink))
-            .background(.theme(Theme.panel).opacity(0.75)))
+            .background(.theme(Theme.panel).opacity(0.97)))
         host.sizingOptions = []
         host.frame = bounds
         // Without the clip, the window shadow would follow the square corners.

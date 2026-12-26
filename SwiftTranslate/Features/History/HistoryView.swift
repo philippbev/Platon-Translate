@@ -15,12 +15,14 @@ struct HistoryView: View {
         VStack(spacing: 6) {
             HStack {
                 Button(action: close) {
-                    Label(L("history"), systemImage: "chevron.backward")
+                    Label(L("history"), systemImage: "chevron.backward").foregroundStyle(.theme(Theme.inkMuted))
                 }
                 .accessibilityLabel(L("history.close"))
                 Spacer()
                 if !entries.isEmpty {
-                    Button(L("history.clear.all")) { state.history.clear() }
+                    Button { state.history.clear() } label: {
+                        Text(L("history.clear.all")).foregroundStyle(.theme(Theme.inkMuted))
+                    }
                 }
             }
             .buttonStyle(.accessoryBar)

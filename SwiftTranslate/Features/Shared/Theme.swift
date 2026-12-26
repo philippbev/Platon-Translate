@@ -22,11 +22,8 @@ enum Theme {
     static let ink = color(0x1a1a1c, 0xf0f0f2)
     static let inkMuted = color(0x59595f, 0xb9b9bf)
     static let placeholder = color(0x6a6a70, 0xa0a0a6)
-    /// Separators, only in the settings.
-    static let line = color(0xd3d3d8, 0x48484d)
     /// Nearly white in the dark appearance, so everything on it needs `onAccent`. At most one filled area per view.
-    /// AccentColor in Assets.xcassets is for the system's own menus, tabs and focus rings: in the dark appearance
-    /// a medium gray, because the system always writes white on it.
+    /// AccentColor in Assets.xcassets has the same values for the system's own menus, tabs and focus rings.
     /// An accent color chosen in the System Settings wins, with the system's text color on it.
     static let accent = color(0x1f1f23, 0xededf0, ifChosen: .controlAccentColor)
     static let onAccent = color(0xffffff, 0x1a1a1c, ifChosen: .alternateSelectedControlTextColor)
@@ -94,6 +91,11 @@ extension View {
 
     /// The one main button of a view, with readable text on the accent color in both appearances.
     func prominentButton() -> some View { modifier(ProminentButton()) }
+
+    /// Any other button next to it. Only the prominent style shows a tint as it is.
+    func quietButton() -> some View {
+        buttonStyle(.borderedProminent).tint(.theme(Theme.field)).foregroundStyle(.theme(Theme.ink))
+    }
 }
 
 private struct QuickAnimation<Value: Equatable>: ViewModifier {

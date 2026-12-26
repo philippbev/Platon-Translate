@@ -13,7 +13,6 @@ extension NSWindow {
                 .scrollContentBackground(.hidden)
                 .frame(width: 500)
                 .background(.theme(Theme.panel))
-                .listRowSeparatorTint(.theme(Theme.line))
                 .toggleStyle(InkSwitchStyle()))
             page.sizingOptions = .preferredContentSize
             page.title = title
@@ -88,6 +87,7 @@ private struct GeneralSettings: View {
             Section {
                 LabeledContent(L("settings.history")) {
                     Text(String(format: L("settings.history.count %lld"), state.history.entries.count))
+                        .foregroundStyle(.theme(Theme.inkMuted))
                     Button(L("settings.history.clear")) { state.history.clear() }
                         .disabled(state.history.entries.isEmpty)
                 }
@@ -162,10 +162,10 @@ private struct PreferenceRow: View {
             .padding(.leading, 12)
         } label: {
             LabeledContent {
-                Text("\(name(preference.from)) → \(name(preference.to))")
+                Text("\(name(preference.from)) → \(name(preference.to))").foregroundStyle(.theme(Theme.inkMuted))
             } label: {
                 Text("\(preference.source) → \(preference.preferred)")
-                Text(String(format: L("preference.instead %@"), preference.replaced))
+                Text(String(format: L("preference.instead %@"), preference.replaced)).foregroundStyle(.theme(Theme.inkMuted))
             }
         }
         .onChange(of: preference) { _, saved in draft = saved }
@@ -213,13 +213,13 @@ private struct LocalModelSection: View {
         } label: {
             Text(state.localModel.statusText)
             if let name = state.localModel.folderName {
-                Text(name)
+                Text(name).foregroundStyle(.theme(Theme.inkMuted))
             }
         }
         switch state.localModel.status {
         case .ready:
             LabeledContent(L("model.memory")) {
-                Text(state.localModel.memoryText ?? "").monospacedDigit()
+                Text(state.localModel.memoryText ?? "").monospacedDigit().foregroundStyle(.theme(Theme.inkMuted))
                 Button(L("model.unload")) { state.unloadModel() }
             }
         case .unloaded, .loading:
@@ -290,11 +290,11 @@ private struct LangPackRow: View {
     private var statusView: some View {
         switch combinedStatus {
         case .installed:
-            Text(L("pack.installed"))
+            Text(L("pack.installed")).foregroundStyle(.theme(Theme.inkMuted))
         case .downloading:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text(L("pack.downloading"))
+                Text(L("pack.downloading")).foregroundStyle(.theme(Theme.inkMuted))
             }
         case .notInstalled, .unknown:
             Button(L("pack.download")) {

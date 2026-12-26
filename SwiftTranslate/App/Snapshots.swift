@@ -78,6 +78,15 @@ enum Snapshots {
             try await settings(scheme)
         }
         try await panel("10_hoher_kontrast", contrast: .increased) { fill($0, mail) }
+        // The panel must not take on the color of what is behind it.
+        for (name, color) in [("gruen", Color.green), ("blau", .blue), ("warm", .orange)] {
+            backdrop.contentView = NSHostingView(rootView: color)
+            for scheme in ["hell", "dunkel"] {
+                NSApp.appearance = NSAppearance(named: scheme == "hell" ? .aqua : .darkAqua)
+                try await panel("16_grund_\(name)_\(scheme)") { fill($0, sentence) }
+            }
+        }
+        backdrop.contentView = NSHostingView(rootView: Backdrop())
         NSApp.appearance = NSAppearance(named: .aqua)
         let long = (Array(repeating: mail.0, count: 6).joined(separator: "\n\n"), Array(repeating: mail.1, count: 6).joined(separator: "\n\n"))
         try await panel("11_langer_text") { state in
@@ -106,6 +115,7 @@ enum Snapshots {
         }
         try await panel("13_kopiert") { fill($0, sentence); $0.copyResult() }
         if isWanted("check") { try await check() }
+        if ProcessInfo.processInfo.environment["SNAPSHOT_ONLY"] == "menu" { try menus() }
         for font in TextFont.allCases {
             try await panel("schrift_satz_\(font.rawValue)") { $0.textFont = font; fill($0, sentence) }
             try await panel("schrift_mail_\(font.rawValue)") { $0.textFont = font; fill($0, mail) }
@@ -193,6 +203,36 @@ enum Snapshots {
         }
         report("Größe folgt weich (\(heights.count) Zwischenschritte), obere Kante fest", isFixed && heights.count > 3)
         report("Test-App blieb im Hintergrund", !NSApp.isActive)
+    }
+
+    // MARK: - Menus
+
+    /// Opens a real menu for a moment with one item highlighted. It takes the mouse meanwhile, so only on a quiet Mac.
+    private static func menus() throws {
+        for scheme in ["hell", "dunkel"] {
+            NSApp.appearance = NSAppearance(named: scheme == "hell" ? .aqua : .darkAqua)
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            for title in ["New York", "SF Pro", "SF Pro Rounded"] { menu.addItem(withTitle: title, action: nil, keyEquivalent: "") }
+            menu.items[0].state = .on
+            let highlight = Timer(timeInterval: 0.4, repeats: false) { _ in
+                menu.perform(Selector(("highlightItem:")), with: menu.items[1])
+            }
+            let close = Timer(timeInterval: 1.4, repeats: false) { _ in
+                let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+                for window in windows where window["kCGWindowOwnerPID"] as? pid_t == getpid() && (window["kCGWindowLayer"] as? Int ?? 0) >= 101 {
+                    let tool = Process()
+                    tool.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                    tool.arguments = ["-x", "-o", "-l\(window["kCGWindowNumber"] ?? 0)", output.appending(path: "17_menue_\(scheme).png").path]
+                    try? tool.run()
+                    tool.waitUntilExit()
+                }
+                menu.cancelTrackingWithoutAnimation()
+            }
+            for timer in [highlight, close] { RunLoop.main.add(timer, forMode: .eventTracking) }
+            menu.popUp(positioning: nil, at: NSPoint(x: backdrop.frame.midX, y: backdrop.frame.midY), in: nil)
+            print("menu \(scheme), active \(NSApp.isActive)")
+        }
     }
 
     // MARK: - Memory
