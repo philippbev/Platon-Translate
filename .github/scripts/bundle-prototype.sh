@@ -21,12 +21,7 @@ fi
 # The default build system would compile the Metal shaders itself.
 swift build -c release --build-system native
 build_dir=$(swift build -c release --build-system native --show-bin-path)
-bash .github/scripts/bundle-app.sh "$build_dir" "$app"
-for bundle in "$build_dir"/swift-transformers_*.bundle "$build_dir"/swift-crypto_*.bundle; do
-  if [ -e "$bundle" ]; then cp -R "$bundle" "$app/Contents/Resources/"; fi
-done
-mkdir -p "$app/Contents/Resources/mlx-swift_Cmlx.bundle"
-cp "$metallib" "$app/Contents/Resources/mlx-swift_Cmlx.bundle/default.metallib"
+bash .github/scripts/bundle-app.sh "$build_dir" "$app" "$metallib"
 info="$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.philippbev.SwiftTranslate.Prototype" "$info"
 codesign --deep --force --sign - --entitlements SwiftTranslate/Support/SwiftTranslate.entitlements "$app"

@@ -40,7 +40,7 @@ Aus dem Projektverzeichnis, mit Xcode 26 oder neuer:
     bash .github/scripts/package-app.sh .build/install-candidate
 
 Das Ausgabeverzeichnis muss neu sein. Die Skripte überschreiben keine bestehende App.
-Ergebnis: SwiftTranslate.app, SwiftTranslate.dmg und SHA256.txt. Die Kandidaten sind ad-hoc
+Ergebnis: Platon-Translate-<Version>.dmg und SHA256.txt. Die Kandidaten sind ad-hoc
 signiert und nicht notarisiert. Falls Gatekeeper blockiert, die App unter
 Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen erlauben.
 

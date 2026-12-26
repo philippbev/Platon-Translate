@@ -7,6 +7,7 @@
 "copied" = "Kopiert";
 "history.clear.all" = "Alle löschen";
 "error.translation.failed" = "Übersetzung fehlgeschlagen. Bitte erneut versuchen.";
+"error.text.toolong %@" = "Der Text ist zu lang. Übersetzt werden höchstens %@ Zeichen.";
 "error.session.unavailable" = "Übersetzung konnte nicht gestartet werden. Bitte erneut versuchen. Prüfe bei Bedarf die Sprachpakete in den Einstellungen.";
 "error.pack.missing" = "Sprachpaket nicht installiert. In Einstellungen → Sprachpakete herunterladen.";
 

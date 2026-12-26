@@ -634,3 +634,66 @@ struct PipelineTests {
         }
     }
 }
+
+@MainActor
+@Suite("Long texts and corrected history")
+struct LimitTests {
+    let preferences = TestDefaults()
+    let pasteboard = NSPasteboard.withUniqueName()
+    private let local = StubLocal()
+
+    private func makeState() -> AppState {
+        AppState(detector: NoDetection(), packChecker: InstalledPacks(), localTranslator: local,
+                 defaults: preferences.store, pasteboard: pasteboard)
+    }
+
+    private func translate(_ text: String, in state: AppState) async throws {
+        state.sourceText = text
+        state.translate()
+        while state.pendingTranslationText != text { await Task.yield() }
+        await state.performPendingTranslation(requestID: state.translationRequestID)
+    }
+
+    @Test("Eine Übersetzung über 5.000 Zeichen wird vollständig kopiert")
+    func longResultIsCopied() async throws {
+        let long = String(repeating: "Wort ", count: 1_020)
+        local.result = .success(long)
+        let state = makeState()
+        try await translate("Hallo", in: state)
+        #expect(state.showCopied)
+        #expect(pasteboard.string(forType: .string) == long)
+    }
+
+    @Test("Zu langer Text zeigt nicht die Übersetzung des vorherigen")
+    func tooLongTextDropsOldResult() async throws {
+        let state = makeState()
+        try await translate("Hallo", in: state)
+        state.sourceText = String(repeating: "a", count: AppState.maxInputLength + 1)
+        state.sourceTextChanged()
+        state.translate()
+        #expect(state.translatedText.isEmpty)
+        #expect(state.errorMessage != nil)
+        state.sourceText = "Hallo du"
+        state.sourceTextChanged()
+        #expect(state.errorMessage == nil)
+    }
+
+    @Test("Korrektur nach dem Speichern steht auch im Verlauf")
+    func correctionReachesHistory() async throws {
+        let state = makeState()
+        try await translate("Hallo", in: state)
+        state.resultEdited("local two")
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(state.history.entries.map(\.translation) == ["local two"])
+    }
+
+    @Test("Eine Korrektur holt gelöschte Einträge nicht zurück")
+    func correctionRespectsClearedHistory() async throws {
+        let state = makeState()
+        try await translate("Hallo", in: state)
+        state.history.clear()
+        state.resultEdited("local two")
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(state.history.entries.isEmpty)
+    }
+}

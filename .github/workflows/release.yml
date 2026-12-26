@@ -22,28 +22,32 @@ jobs:
         run: swift test
 
       - name: Build and verify installation package
-        run: bash .github/scripts/package-app.sh .build/release
+        run: bash .github/scripts/package-app.sh .build/release-package
         env:
           SWIFTTRANSLATE_BUILD_NUMBER: ${{ github.run_number }}
 
-      - name: Delete old latest release
-        run: gh release delete latest --yes 2>/dev/null || true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
+      # The version comes from Info.plist. An existing release is never replaced, because the
+      # Homebrew cask contains the checksum of its DMG.
       - name: Create release
         run: |
-          gh release create "latest" .build/release/SwiftTranslate.dmg \
-            --title "Latest Build" \
-            --latest \
-            --notes "## SwiftTranslate
+          version=$(plutil -extract CFBundleShortVersionString raw SwiftTranslate/Support/Info.plist)
+          cat > notes.md <<NOTES
+          Platon Translate is a quiet translator in the menu bar. It runs on your Mac, with Gemma 4 as a local model or with Apple's translation.
 
           ### Installation
-          1. Download the \`.dmg\` below.
-          2. Open it and drag **SwiftTranslate.app** to your Applications folder.
-          3. If blocked, allow the app in **System Settings → Privacy & Security → Open Anyway** (ad-hoc signed build).
+          1. Download the DMG, open it and drag **Platon Translate** to your Applications folder.
+          2. The app is not notarized by Apple, so macOS blocks the first start. Allow it under **System Settings → Privacy & Security → Open Anyway**.
+
+          For Gemma, also download the model \`lmstudio-community/gemma-4-E4B-it-MLX-4bit\` in [LM Studio](https://lmstudio.ai) and choose its folder at the first start.
 
           ### Requirements
-          macOS 26 Tahoe or later · Apple Silicon & Intel"
+          macOS 26 or later and a Mac with Apple silicon.
+
+          \`\`\`
+          $(cat .build/release-package/SHA256.txt)
+          \`\`\`
+          NOTES
+          gh release create "v$version" .build/release-package/*.dmg .build/release-package/SHA256.txt \
+            --target "$GITHUB_SHA" --title "Platon Translate $version" --latest --notes-file notes.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

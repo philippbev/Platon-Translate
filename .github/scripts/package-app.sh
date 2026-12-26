@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Builds the app for distribution (Apple silicon only, ad-hoc signed) and packs it into a DMG.
 set -euo pipefail
 if [ "$#" -ne 1 ]; then
   echo "Usage: bash .github/scripts/package-app.sh OUTPUT_DIR" >&2
@@ -9,25 +10,28 @@ if [ -e "$output_dir" ]; then
   echo "Output already exists: $output_dir" >&2
   exit 1
 fi
-# Building both architectures in one call would compile MLX's Metal shaders, and that build cannot
-# find the separately installed Metal toolchain. Like bundle-prototype.sh, build natively instead.
-# The package therefore has no MLX Metal library yet: Gemma does not run in it, only Apple's translation.
-mkdir -p "$output_dir/universal"
-for arch in arm64 x86_64; do
-  swift build -c release --build-system native --arch "$arch"
-done
-arm_dir=$(swift build -c release --build-system native --arch arm64 --show-bin-path)
-intel_dir=$(swift build -c release --build-system native --arch x86_64 --show-bin-path)
-build_dir="$output_dir/universal"
-lipo -create "$arm_dir/SwiftTranslate" "$intel_dir/SwiftTranslate" -output "$build_dir/SwiftTranslate"
-cp -R "$arm_dir/SwiftTranslate_SwiftTranslate.bundle" "$arm_dir/KeyboardShortcuts_KeyboardShortcuts.bundle" "$build_dir/"
-bash .github/scripts/bundle-app.sh "$build_dir" "$output_dir/SwiftTranslate.app"
-codesign --deep --force --sign - --entitlements SwiftTranslate/Support/SwiftTranslate.entitlements "$output_dir/SwiftTranslate.app"
-bash .github/scripts/verify-app.sh "$output_dir/SwiftTranslate.app" --universal
-mkdir "$output_dir/staging"
-cp -R "$output_dir/SwiftTranslate.app" "$output_dir/staging/"
+mkdir -p "$output_dir/staging" "$output_dir/mlx"
+
+# mlx-swift 0.33.1 contains MLX 0.32.5. Its Metal library must have exactly this version.
+# The MLX project publishes it prebuilt in its Python package, so no Metal toolchain is needed.
+wheel="$output_dir/mlx/mlx_metal.whl"
+curl -fsSL --retry 3 -o "$wheel" \
+  https://files.pythonhosted.org/packages/e7/a3/d8420d6f61fb704fd14be453eb1993baa01310155783c128739db3d7acd7/mlx_metal-0.32.5-py3-none-macosx_26_0_arm64.whl
+echo "b63657c86bcdce634536717b2415464da7b944ef09134cb96e90b3dc8ad043eb  $wheel" | shasum -a 256 -c -
+unzip -q "$wheel" -d "$output_dir/mlx"
+
+app="$output_dir/staging/Platon Translate.app"
+swift build -c release --build-system native --arch arm64
+build_dir=$(swift build -c release --build-system native --arch arm64 --show-bin-path)
+bash .github/scripts/bundle-app.sh "$build_dir" "$app" "$output_dir/mlx/mlx/lib/mlx.metallib"
+cp "$output_dir"/mlx/*.dist-info/licenses/LICENSE "$app/Contents/Resources/mlx-swift_Cmlx.bundle/LICENSE"
+codesign --deep --force --sign - --entitlements SwiftTranslate/Support/SwiftTranslate.entitlements "$app"
+bash .github/scripts/verify-app.sh "$app"
+
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+dmg="$output_dir/Platon-Translate-$version.dmg"
 ln -s /Applications "$output_dir/staging/Applications"
-hdiutil create -volname SwiftTranslate -srcfolder "$output_dir/staging" -format UDZO "$output_dir/SwiftTranslate.dmg"
-hdiutil verify "$output_dir/SwiftTranslate.dmg"
-shasum -a 256 "$output_dir/SwiftTranslate.dmg" > "$output_dir/SHA256.txt"
-printf 'Install candidate: %s\n' "$output_dir/SwiftTranslate.dmg"
+hdiutil create -volname "Platon Translate" -srcfolder "$output_dir/staging" -format UDZO "$dmg"
+hdiutil verify "$dmg"
+(cd "$output_dir" && shasum -a 256 "$(basename "$dmg")" > SHA256.txt)
+printf 'Install candidate: %s\n' "$dmg"
