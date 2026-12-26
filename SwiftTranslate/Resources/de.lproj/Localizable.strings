@@ -91,7 +91,7 @@
 "preference.source" = "Ausgangswort";
 "preference.replaced" = "Statt";
 "preference.preferred" = "Bevorzugt";
-"preference.save" = "Änderung speichern";
+"preference.save" = "Sichern";
 "preference.delete" = "Vorliebe löschen";
 
 // MARK: - Two-column panel
@@ -110,3 +110,9 @@
 "feature.offline" = "Alles bleibt auf diesem Mac, ohne Konto und ohne Internet.";
 "feature.autotranslate" = "Übersetzt beim Tippen und Einfügen, ⌘↵ übersetzt sofort.";
 "feature.hotkey" = "⌥⇧T öffnet das Fenster von überall.";
+
+// MARK: - Settings tabs
+"settings.tab.general" = "Allgemein";
+"settings.tab.words" = "Wörter";
+"settings.tab.model" = "Modell";
+"preference.instead %@" = "Statt „%@“";

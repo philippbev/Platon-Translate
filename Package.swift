@@ -1,5 +1,9 @@
 // swift-tools-version: 6.2
+import Foundation
 import PackageDescription
+
+// `SNAPSHOTS=1 swift build` adds the picture taker of .github/scripts/snapshots.sh.
+let snapshots = ProcessInfo.processInfo.environment["SNAPSHOTS"] != nil
 
 let package = Package(
     name: "SwiftTranslate",
@@ -27,6 +31,7 @@ let package = Package(
             resources: [
                 .process("Resources")
             ],
+            swiftSettings: snapshots ? [.define("SNAPSHOTS")] : [],
             linkerSettings: [
                 .linkedFramework("Translation"),
                 .linkedFramework("ServiceManagement")

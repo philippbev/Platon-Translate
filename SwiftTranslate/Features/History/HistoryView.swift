@@ -1,85 +1,105 @@
 import SwiftUI
 
-/// Earlier translations in the same two columns as the translator.
+/// Earlier translations. Arrow keys and Return or a click bring one back.
 @available(macOS 26.0, *)
 struct HistoryView: View {
     @Environment(AppState.self) private var state
-    let onSelect: (HistoryEntry) -> Void
-    let onClose: () -> Void
-    private static let rowHeight: CGFloat = 44
-    private static let maxHeight: CGFloat = 380
+    @State private var selection: HistoryEntry.ID?
+    @State private var hovered: HistoryEntry.ID?
+    @FocusState private var isListFocused: Bool
+    private static let rowHeight: CGFloat = 46
+    private static let maxHeight: CGFloat = 400
+
+    private var entries: [HistoryEntry] { state.history.entries }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 6) {
             HStack {
-                Button(action: onClose) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.left").font(.system(size: 10, weight: .medium))
-                        Text(L("history"))
-                    }
+                Button(action: close) {
+                    Label(L("history"), systemImage: "chevron.backward")
                 }
-                .buttonStyle(QuietButtonStyle())
                 .accessibilityLabel(L("history.close"))
                 Spacer()
-                if !state.history.entries.isEmpty {
+                if !entries.isEmpty {
                     Button(L("history.clear.all")) { state.history.clear() }
-                        .buttonStyle(QuietButtonStyle())
                 }
             }
-            .padding(.horizontal, Theme.padding - 8)
-            .frame(height: 42)
-            Hairline()
-            if state.history.entries.isEmpty {
-                Text(L("history.empty"))
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.muted)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 120)
+            .buttonStyle(.accessoryBar)
+            .frame(height: 28)
+            if entries.isEmpty {
+                ContentUnavailableView(L("history.empty"), systemImage: "clock")
+                    .frame(height: 160)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(state.history.entries) { entry in
-                            HistoryRow(entry: entry) { onSelect(entry) }
-                                .frame(height: Self.rowHeight)
-                        }
-                    }
-                }
-                .scrollIndicators(.automatic)
-                .frame(height: min(CGFloat(state.history.entries.count) * Self.rowHeight, Self.maxHeight))
+                list
             }
         }
+        .onExitCommand(perform: close)
+    }
+
+    private var list: some View {
+        List(entries, selection: $selection) { entry in
+            HistoryRow(entry: entry)
+                .frame(height: Self.rowHeight)
+                .contentShape(.rect)
+                .onHover { isInside in
+                    if isInside { hovered = entry.id } else if hovered == entry.id { hovered = nil }
+                }
+                .onTapGesture { open(entry) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { open(entry) }
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
+                .listRowBackground(
+                    Theme.surface
+                        .fill(.quinary)
+                        .opacity(hovered == entry.id && selection != entry.id ? 1 : 0)
+                )
+        }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        // The list insets its rows; without this, their text would not line up with the header.
+        .padding(.horizontal, -10)
+        .environment(\.defaultMinListRowHeight, Self.rowHeight)
+        .frame(idealHeight: min(CGFloat(entries.count) * Self.rowHeight + 12, Self.maxHeight), maxHeight: .infinity)
+        .focused($isListFocused)
+        // Return on the selected row
+        .contextMenu(forSelectionType: HistoryEntry.ID.self) { _ in } primaryAction: { ids in
+            if let entry = entries.first(where: { ids.contains($0.id) }) { open(entry) }
+        }
+        .onAppear {
+            selection = entries.first?.id
+            isListFocused = true
+        }
+    }
+
+    private func open(_ entry: HistoryEntry) {
+        state.showHistoryEntry(entry)
+        close()
+    }
+
+    private func close() {
+        state.showsHistory = false
+        AppDelegate.shared?.focusInput()
     }
 }
 
 @available(macOS 26.0, *)
 private struct HistoryRow: View {
     let entry: HistoryEntry
-    let action: () -> Void
-    @State private var isHovered = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 0) {
-                column(entry.source).foregroundStyle(Theme.muted)
-                Theme.hairline.frame(width: Theme.dividerWidth)
-                column(entry.translation)
-            }
-            .background(isHovered ? Theme.hover : .clear)
-            .overlay(alignment: .bottom) { Hairline() }
-            .contentShape(.rect)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(Self.singleLine(entry.source))
+            Text(Self.singleLine(entry.translation)).foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(entry.source), \(entry.from.localizedName) → \(entry.to.localizedName), \(entry.translation)")
         .accessibilityHint(L("a11y.history.hint"))
     }
 
-    private func column(_ text: String) -> some View {
-        Text(text.split(whereSeparator: \.isNewline).joined(separator: " "))
-            .font(.system(size: 13))
-            .lineLimit(1)
-            .padding(.horizontal, Theme.padding)
-            .frame(width: Theme.columnWidth, alignment: .leading)
-            .frame(maxHeight: .infinity)
+    private static func singleLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 }

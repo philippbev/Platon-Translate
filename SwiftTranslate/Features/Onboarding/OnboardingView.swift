@@ -10,25 +10,31 @@ struct SetupPage<Details: View, Actions: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.system(size: 20, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-            Text(subtitle)
-                .foregroundStyle(Theme.muted)
-                .padding(.top, 8)
-            VStack(alignment: .leading, spacing: 8) { details }
-                .padding(.top, 20)
+            HStack(alignment: .top, spacing: 16) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 56, height: 56)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text(subtitle).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) { details }
+                        .labelIconToTitleSpacing(8)
+                        .labelReservedIconWidth(18)
+                        .padding(.top, 14)
+                }
+                .padding(.top, 4)
+            }
             HStack(spacing: 8) {
                 Spacer()
                 actions
             }
-            .padding(.top, 24)
+            .controlSize(.large)
+            .padding(.top, 20)
         }
-        .font(.system(size: 13))
-        .lineSpacing(3)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(28)
+        .padding(24)
     }
 }
 
@@ -56,12 +62,12 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         SetupPage(title: "SwiftTranslate", subtitle: L("onboarding.welcome.subtitle")) {
-            Text(L("feature.offline"))
-            Text(L("feature.autotranslate"))
-            Text(L("feature.hotkey"))
+            Label(L("feature.offline"), systemImage: "lock")
+            Label(L("feature.autotranslate"), systemImage: "text.cursor")
+            Label(L("feature.hotkey"), systemImage: "keyboard")
         } actions: {
             Button(L("onboarding.continue")) { showsWelcome = false }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -79,15 +85,15 @@ struct OnboardingView: View {
                     }
                     Text(L("download.apple.instructions"))
                 case .failed(let message):
-                    Text(message).foregroundStyle(Theme.error)
+                    Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 case .idle, .ready:
                     Text(L("download.size.hint"))
                 }
             }
-            .foregroundStyle(Theme.muted)
+            .foregroundStyle(.secondary)
         } actions: {
             Button(downloadTitle) { Task { await state.startDownload() } }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(state.isDownloading)
         }
@@ -95,11 +101,11 @@ struct OnboardingView: View {
 
     private var ready: some View {
         SetupPage(title: L("ready.title"), subtitle: L("ready.subtitle")) {
-            Text(L("feature.hotkey"))
-            Text(L("tip.autocopy"))
+            Label(L("feature.hotkey"), systemImage: "keyboard")
+            Label(L("tip.autocopy"), systemImage: "document.on.document")
         } actions: {
             Button(L("onboarding.finish")) { state.onboardingCompleted = true }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
         }
     }

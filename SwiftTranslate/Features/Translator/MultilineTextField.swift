@@ -6,31 +6,23 @@ struct MultilineTextField: NSViewRepresentable {
     @Binding var text: String
     var placeholder = ""
     var label = ""
-    var color: NSColor = .labelColor
+    let font: NSFont
     var isEditable = true
     var highlight: NSRange?
     var onPaste: (() -> Void)?
 
-    static let inset = NSSize(width: Theme.padding, height: 16)
-    private static let font = NSFont.systemFont(ofSize: 15)
-    private static let paragraphStyle: NSParagraphStyle = {
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = 4.5
-        return style
-    }()
-
     /// Height the text needs at this width, including the insets.
-    static func height(of text: String, width: CGFloat) -> CGFloat {
+    static func height(of text: String, font: NSFont, width: CGFloat) -> CGFloat {
         // An empty last line is not measured, although the cursor stands in it.
         let measured = text.isEmpty || text.last?.isNewline == true ? text + " " : text
-        let storage = NSTextStorage(string: measured, attributes: [.font: font, .paragraphStyle: paragraphStyle])
-        let container = NSTextContainer(size: NSSize(width: width - 2 * inset.width, height: .greatestFiniteMagnitude))
+        let storage = NSTextStorage(string: measured, attributes: [.font: font])
+        let container = NSTextContainer(size: NSSize(width: width - 2 * Theme.textInset.width, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         let layout = NSLayoutManager()
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
         layout.ensureLayout(for: container)
-        return ceil(layout.usedRect(for: container).height) + 2 * inset.height
+        return ceil(layout.usedRect(for: container).height) + 2 * Theme.textInset.height
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -66,9 +58,8 @@ struct MultilineTextField: NSViewRepresentable {
         tv.isAutomaticTextCompletionEnabled = false
         tv.isContinuousSpellCheckingEnabled = false
         tv.isGrammarCheckingEnabled = false
-        tv.textContainerInset = Self.inset
+        tv.textContainerInset = Theme.textInset
         tv.drawsBackground = false
-        tv.insertionPointColor = NSColor(Theme.accent)
         tv.setAccessibilityLabel(label)
         sv.documentView = tv
         return sv
@@ -80,6 +71,7 @@ struct MultilineTextField: NSViewRepresentable {
         coordinator.parent = self
         if tv.isEditable != isEditable { tv.isEditable = isEditable }
         if tv.placeholderText != placeholder { tv.placeholderText = placeholder }
+        if tv.placeholderFont != font { tv.placeholderFont = font }
         tv.onPaste = { coordinator.parent.onPaste?() }
 
         // The binding reflects native edits already. A different value is a
@@ -89,21 +81,24 @@ struct MultilineTextField: NSViewRepresentable {
             tv.string = text
             tv.needsDisplay = true
         }
-        if isNewText || coordinator.highlight != highlight || tv.typingAttributes[.paragraphStyle] == nil {
+        if isNewText || coordinator.highlight != highlight || coordinator.font != font {
+            coordinator.font = font
             coordinator.highlight = highlight
             applyAttributes(to: tv)
+            // The height was still that of the text without its font.
+            tv.sizeToFit()
         }
     }
 
     private func applyAttributes(to tv: NSTextView) {
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: Self.font, .foregroundColor: color, .paragraphStyle: Self.paragraphStyle
+            .font: font, .foregroundColor: NSColor.labelColor
         ]
         tv.typingAttributes = attributes
         guard let storage = tv.textStorage else { return }
         storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length))
         if let highlight, NSMaxRange(highlight) <= storage.length {
-            storage.addAttribute(.backgroundColor, value: Theme.highlightNS, range: highlight)
+            storage.addAttribute(.backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.2), range: highlight)
         }
     }
 
@@ -112,6 +107,7 @@ struct MultilineTextField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MultilineTextField
         var highlight: NSRange?
+        var font: NSFont?
 
         init(_ parent: MultilineTextField) { self.parent = parent }
 
@@ -147,11 +143,23 @@ private final class TextScrollView: NSScrollView {
 
 final class PlaceholderTextView: NSTextView {
     var placeholderText = "" { didSet { needsDisplay = true } }
+    var placeholderFont: NSFont? { didSet { needsDisplay = true } }
     var onPaste: (() -> Void)?
 
     override func paste(_ sender: Any?) {
         super.paste(sender)
         onPaste?()
+    }
+
+    /// Always at the inset. By default the text is centered while the view has not reached its final height.
+    override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: textContainerInset.height) }
+
+    /// The panel is about to grow for a text that fits; scrolling to the cursor would move it for a moment.
+    override func scrollRangeToVisible(_ range: NSRange) {
+        guard let layoutManager, let textContainer else { return super.scrollRangeToVisible(range) }
+        layoutManager.ensureLayout(for: textContainer)
+        let height = layoutManager.usedRect(for: textContainer).height + 2 * textContainerInset.height
+        if height > Theme.maxTextHeight { super.scrollRangeToVisible(range) } else { scroll(.zero) }
     }
 
     override var acceptsFirstResponder: Bool { isSelectable }
@@ -162,7 +170,7 @@ final class PlaceholderTextView: NSTextView {
         super.draw(dirtyRect)
         guard string.isEmpty else { return }
         NSAttributedString(string: placeholderText, attributes: [
-            .foregroundColor: Theme.placeholderNS, .font: NSFont.systemFont(ofSize: 15)
+            .foregroundColor: NSColor.placeholderTextColor, .font: placeholderFont ?? .systemFont(ofSize: 15)
         ]).draw(at: NSPoint(x: textContainerInset.width, y: textContainerInset.height))
     }
 }

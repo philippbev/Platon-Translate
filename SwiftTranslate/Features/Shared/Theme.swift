@@ -1,68 +1,58 @@
 import SwiftUI
 
-/// Colors and measures of the app. Every text color has at least 4.5:1 contrast to its background.
+/// Measures of the panel. Colors come from the system, so appearance, accent color and
+/// contrast settings apply by themselves.
 enum Theme {
-    static let panelWidth: CGFloat = 540
-    static let cornerRadius: CGFloat = 14
-    static let padding: CGFloat = 20
-    static let dividerWidth: CGFloat = 1
-    static let columnWidth = (panelWidth - dividerWidth) / 2
+    static let panelWidth: CGFloat = 600
+    static let cornerRadius: CGFloat = 22
+    /// Even distance between the window edge and everything inside.
+    static let margin: CGFloat = 10
+    /// Concentric with the window.
+    static let surfaceRadius = cornerRadius - margin
+    static let columnGap: CGFloat = 10
+    static let columnWidth = (panelWidth - 2 * margin - columnGap) / 2
+    static let textInset = NSSize(width: 12, height: 10)
+    static let maxTextHeight: CGFloat = 400
 
-    static let backgroundNS = dynamic(0xFFFFFF, 0x242426)
-    static let mutedNS = dynamic(0x62626A, 0xA9A9B1)
-    static let placeholderNS = dynamic(0x74747C, 0x929299)
-    static let highlightNS = dynamic(0xDBE8FD, 0x26436E)
+    static let surface = RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
+}
 
-    static let background = Color(nsColor: backgroundNS)
-    static let hairline = Color(nsColor: dynamic(0xE6E6E9, 0x3A3A3D))
-    static let muted = Color(nsColor: mutedNS)
-    static let accent = Color(nsColor: dynamic(0x0A5BD3, 0x7DB2FF))
-    static let onAccent = Color(nsColor: dynamic(0xFFFFFF, 0x16253D))
-    static let hover = Color(nsColor: dynamic(0xF3F3F5, 0x2E2E31))
-    static let error = Color(nsColor: dynamic(0xB3261E, 0xFF9A92))
+/// Typeface of the original and the translation. Controls always use the system font.
+enum TextFont {
+    /// The one place to change the typeface: .default (SF Pro), .serif (New York), .rounded.
+    static var design = NSFontDescriptor.SystemDesign.default
 
-    private static func dynamic(_ light: Int, _ dark: Int) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        }
+    /// Words and single sentences are larger than longer texts.
+    static func forText(_ text: String) -> NSFont {
+        let isShort = text.count <= 90 && !text.contains(where: \.isNewline)
+        let font = NSFont.systemFont(ofSize: isShort ? 18 : 14.5)
+        return font.fontDescriptor.withDesign(design).flatMap { NSFont(descriptor: $0, size: 0) } ?? font
     }
 }
 
-struct Hairline: View {
-    var body: some View { Theme.hairline.frame(height: 1).accessibilityHidden(true) }
+extension View {
+    /// Short system-like animation, none with "Reduce motion".
+    func quickAnimation(value: some Equatable) -> some View { modifier(QuickAnimation(value: value)) }
+
+    /// The set-apart area that holds the translation. Outlined only with "Increase contrast".
+    func surfaceBackground() -> some View { modifier(SurfaceBackground()) }
 }
 
-/// The one filled button of a setup step.
-struct PrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
+private struct QuickAnimation<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let value: Value
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(isEnabled ? Theme.onAccent : Theme.muted)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 7)
-            .background(isEnabled ? Theme.accent : Theme.hover, in: .rect(cornerRadius: 7))
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .contentShape(.rect(cornerRadius: 7))
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .smooth(duration: PopoverPanel.resizeDuration), value: value)
     }
 }
 
-/// Text or symbol that only shows a background under the pointer.
-struct QuietButtonStyle: ButtonStyle {
-    var color = Theme.muted
-    @State private var isHovered = false
+private struct SurfaceBackground: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13))
-            .foregroundStyle(color)
-            .padding(.horizontal, 8)
-            .frame(minWidth: 28, minHeight: 26)
-            .background(isHovered || configuration.isPressed ? Theme.hover : .clear, in: .rect(cornerRadius: 6))
-            .contentShape(.rect(cornerRadius: 6))
-            .onHover { isHovered = $0 }
+    func body(content: Content) -> some View {
+        content
+            .background(.quinary, in: Theme.surface)
+            .overlay { if contrast == .increased { Theme.surface.strokeBorder(.secondary) } }
     }
 }

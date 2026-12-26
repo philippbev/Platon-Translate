@@ -62,6 +62,8 @@ final class AppState {
         }
     }
     var isTranslating = false
+    /// The panel shows the history instead of the translator.
+    var showsHistory = false
     var showCopied = false
     var errorMessage: String? = nil
     /// Live session config for the current source→target pair — drives .translationTask in MenuBarView.
@@ -240,11 +242,12 @@ final class AppState {
          history: (any HistoryStoring)? = nil,
          packChecker: (any LanguagePackChecking)? = nil,
          localTranslator: (any TextTranslating & SourceWordFinding)? = nil,
+         localModel: LocalModelController? = nil,
          defaults: UserDefaults = .standard,
          pasteboard: NSPasteboard = .general) {
         self.defaults = defaults
         self.pasteboard = pasteboard
-        let localModel = LocalModelController(defaults: defaults)
+        let localModel = localModel ?? LocalModelController(defaults: defaults)
         self.localModel = localModel
         self.localTranslator = localTranslator ?? localModel
         self.sourceWordFinder = localTranslator ?? localModel

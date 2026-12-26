@@ -91,7 +91,7 @@
 "preference.source" = "Source word";
 "preference.replaced" = "Instead of";
 "preference.preferred" = "Preferred";
-"preference.save" = "Save change";
+"preference.save" = "Save";
 "preference.delete" = "Delete preference";
 
 // MARK: - Two-column panel
@@ -110,3 +110,9 @@
 "feature.offline" = "Everything stays on this Mac, no account and no internet needed.";
 "feature.autotranslate" = "Translates as you type and paste, ⌘↵ translates right away.";
 "feature.hotkey" = "⌥⇧T opens the window from anywhere.";
+
+// MARK: - Settings tabs
+"settings.tab.general" = "General";
+"settings.tab.words" = "Words";
+"settings.tab.model" = "Model";
+"preference.instead %@" = "Instead of “%@”";

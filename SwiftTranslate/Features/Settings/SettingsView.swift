@@ -3,20 +3,47 @@ import KeyboardShortcuts
 import Translation
 
 @available(macOS 26.0, *)
-struct SettingsView: View {
+extension NSWindow {
+    /// Settings window with the system's toolbar tabs. The window takes the title and size of its tab.
+    static func settings(state: AppState) -> NSWindow {
+        let tabs = NSTabViewController()
+        tabs.tabStyle = .toolbar
+        func add(_ title: String, _ symbol: String, _ view: some View) {
+            let page = NSHostingController(rootView: view.environment(state).frame(width: 500))
+            page.sizingOptions = .preferredContentSize
+            page.title = title
+            let item = NSTabViewItem(viewController: page)
+            item.label = title
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            tabs.addTabViewItem(item)
+        }
+        add(L("settings.tab.general"), "gearshape", GeneralSettings())
+        add(L("settings.tab.words"), "character.book.closed", WordSettings())
+        add(L("settings.tab.model"), "cpu", ModelSettings())
+        let window = NSWindow(contentViewController: tabs)
+        window.styleMask = [.titled, .closable]
+        window.toolbarStyle = .preference
+        return window
+    }
+}
+
+// MARK: - General
+
+@available(macOS 26.0, *)
+private struct GeneralSettings: View {
     @Environment(AppState.self) private var state
     @State private var launchAtLogin = LaunchAtLoginManager.isEnabled
 
     var body: some View {
         @Bindable var state = state
         Form {
-            Section(L("settings.shortcuts")) {
+            Section {
                 KeyboardShortcuts.Recorder(L("settings.shortcut.open"), name: .openTranslator)
-                Button(role: .destructive) {
-                    KeyboardShortcuts.reset(.openTranslator)
-                } label: {
-                    Text(L("settings.reset.shortcut"))
-                }
+                Toggle(L("settings.launchatlogin"), isOn: $launchAtLogin)
+                    .disabled(!LaunchAtLoginManager.isSupported)
+                    .onChange(of: launchAtLogin) { _, enabled in
+                        LaunchAtLoginManager.setEnabled(enabled)
+                    }
             }
 
             Section(L("settings.languages")) {
@@ -41,79 +68,128 @@ struct SettingsView: View {
             }
 
             Section(L("settings.behavior")) {
-                Toggle(isOn: Binding(
-                    get: { state.autoTranslateOnPaste },
-                    set: { state.autoTranslateOnPaste = $0 }
-                )) {
-                    Text(L("settings.autopaste"))
-                }
-                Toggle(isOn: Binding(
-                    get: { state.autoTranslateWhileTyping },
-                    set: { state.autoTranslateWhileTyping = $0 }
-                )) {
-                    Text(L("settings.autotyping"))
-                }
-                Toggle(isOn: Binding(
-                    get: { state.copyResultToClipboard },
-                    set: { state.copyResultToClipboard = $0 }
-                )) {
-                    Text(L("settings.copyclipboard"))
-                }
-                Toggle(isOn: $launchAtLogin) {
-                    Text(L("settings.launchatlogin"))
-                }
-                .disabled(!LaunchAtLoginManager.isSupported)
-                .onChange(of: launchAtLogin) { _, enabled in
-                    LaunchAtLoginManager.setEnabled(enabled)
-                }
-            }
-
-            Section(L("settings.model")) {
-                LocalModelSection()
-            }
-
-            Section(L("settings.preferences")) {
-                PreferencesSection()
-            }
-
-            Section(L("settings.languagepacks")) {
-                LanguagePacksSection()
-            }
-
-            Section(L("settings.history")) {
-                LabeledContent {
-                    Text(String(format: L("settings.history.count %lld"), state.history.entries.count))
-                        .foregroundStyle(.secondary)
-                } label: {
-                    Text(L("settings.history.entries"))
-                }
-                Button(role: .destructive) {
-                    state.history.clear()
-                } label: {
-                    Text(L("settings.history.clear"))
-                }
+                Toggle(L("settings.autotyping"), isOn: $state.autoTranslateWhileTyping)
+                Toggle(L("settings.autopaste"), isOn: $state.autoTranslateOnPaste)
+                Toggle(L("settings.copyclipboard"), isOn: $state.copyResultToClipboard)
             }
 
             Section {
-                Text("v\(appVersion) — Philipp Bevier")
-                    .font(.caption)
+                LabeledContent(L("settings.history")) {
+                    Text(String(format: L("settings.history.count %lld"), state.history.entries.count))
+                    Button(L("settings.history.clear")) { state.history.clear() }
+                        .disabled(state.history.entries.isEmpty)
+                }
+            } footer: {
+                Text("\(AppVariant.name) \(appVersion), Philipp Bevier")
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 420, height: 580)
-        .translationTask(state.prepareConfig) { @MainActor session in
-            await state.prepareDownload(using: session)
-        }
-        .onAppear {
-            NSApp.activate(ignoringOtherApps: true)
-            Task { await state.refreshAllPackStatus() }
-        }
+        .settingsForm()
     }
 }
 
-// MARK: - Local Model Section
+private extension View {
+    func settingsForm() -> some View {
+        formStyle(.grouped).scrollDisabled(true).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - Words
+
+@available(macOS 26.0, *)
+private struct WordSettings: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Group {
+            if state.preferences.preferences.isEmpty {
+                ContentUnavailableView(L("settings.preferences"), systemImage: "character.book.closed",
+                                       description: Text(L("preference.empty")))
+            } else {
+                Form {
+                    Section(L("settings.preferences")) {
+                        ForEach(state.preferences.preferences) { PreferenceRow(preference: $0) }
+                    }
+                }
+                .formStyle(.grouped)
+            }
+        }
+        .frame(height: 360)
+    }
+}
+
+/// Reads as a rule; opened, its words can be changed.
+@available(macOS 26.0, *)
+private struct PreferenceRow: View {
+    @Environment(AppState.self) private var state
+    let preference: WordPreference
+    @State private var draft: WordPreference
+    @State private var isExpanded = false
+
+    init(preference: WordPreference) {
+        self.preference = preference
+        _draft = State(initialValue: preference)
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            Group {
+                field("preference.source", $draft.source)
+                field("preference.replaced", $draft.replaced)
+                field("preference.preferred", $draft.preferred)
+                HStack {
+                    Button(L("preference.delete"), role: .destructive) { state.preferences.delete(preference.id) }
+                    Spacer()
+                    Button(L("preference.save")) { save() }
+                        .disabled(draft == preference || !draft.isValid)
+                }
+            }
+            .padding(.leading, 12)
+        } label: {
+            LabeledContent {
+                Text("\(name(preference.from)) → \(name(preference.to))")
+            } label: {
+                Text("\(preference.source) → \(preference.preferred)")
+                Text(String(format: L("preference.instead %@"), preference.replaced))
+            }
+        }
+        .onChange(of: preference) { _, saved in draft = saved }
+    }
+
+    private func name(_ id: String) -> String { SupportedLanguage.from(id: id)?.localizedName ?? id }
+
+    private func field(_ key: String, _ text: Binding<String>) -> some View {
+        TextField(L(key), text: text).onSubmit { save() }
+    }
+
+    private func save() {
+        guard state.preferences.save(draft) else { return }
+        draft = draft.trimmed
+        isExpanded = false
+    }
+}
+
+// MARK: - Model
+
+@available(macOS 26.0, *)
+private struct ModelSettings: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Form {
+            Section(L("settings.model")) { LocalModelSection() }
+            Section(L("settings.languagepacks")) { LanguagePacksSection() }
+        }
+        .settingsForm()
+        .translationTask(state.prepareConfig) { @MainActor session in
+            await state.prepareDownload(using: session)
+        }
+        .task { await state.refreshAllPackStatus() }
+    }
+}
 
 @available(macOS 26.0, *)
 private struct LocalModelSection: View {
@@ -122,11 +198,10 @@ private struct LocalModelSection: View {
     var body: some View {
         LabeledContent {
             Button(L("model.choose")) { state.localModel.chooseFolder() }
-                .controlSize(.small)
         } label: {
             Text(statusText)
             if let name = state.localModel.folderName {
-                Text(name).font(.caption).foregroundStyle(.secondary)
+                Text(name)
             }
         }
     }
@@ -140,78 +215,6 @@ private struct LocalModelSection: View {
         }
     }
 }
-
-// MARK: - Word Preferences Section
-
-@available(macOS 26.0, *)
-private struct PreferencesSection: View {
-    @Environment(AppState.self) private var state
-
-    /// The fields stay out of the way while the window opens. Otherwise the first one takes the
-    /// focus and the page opens scrolled down.
-    @State private var acceptsFocus = false
-
-    var body: some View {
-        if state.preferences.preferences.isEmpty {
-            Text(L("preference.empty")).font(.callout).foregroundStyle(.secondary)
-        } else {
-            ForEach(state.preferences.preferences) { PreferenceRow(preference: $0) }
-                .disabled(!acceptsFocus)
-                .task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    acceptsFocus = true
-                }
-        }
-    }
-}
-
-@available(macOS 26.0, *)
-private struct PreferenceRow: View {
-    @Environment(AppState.self) private var state
-    let preference: WordPreference
-    @State private var draft: WordPreference
-
-    init(preference: WordPreference) {
-        self.preference = preference
-        _draft = State(initialValue: preference)
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text("\(preference.from.uppercased())→\(preference.to.uppercased())")
-                .font(.caption2).foregroundStyle(.secondary)
-            field("preference.source", $draft.source)
-            field("preference.replaced", $draft.replaced)
-            Text("→").foregroundStyle(.secondary)
-            field("preference.preferred", $draft.preferred)
-            if draft != preference {
-                Button { save() } label: { Image(systemName: "checkmark") }
-                    .help(Text(L("preference.save")))
-                    .accessibilityLabel(L("preference.save"))
-                    .disabled(!draft.isValid)
-            }
-            Button { state.preferences.delete(preference.id) } label: { Image(systemName: "trash") }
-                .help(Text(L("preference.delete")))
-                .accessibilityLabel(L("preference.delete"))
-        }
-        .buttonStyle(.plain)
-        .onChange(of: preference) { _, saved in draft = saved }
-    }
-
-    private func field(_ key: String, _ text: Binding<String>) -> some View {
-        TextField(L(key), text: text, prompt: Text(L(key)))
-            .labelsHidden()
-            .textFieldStyle(.roundedBorder)
-            .help(Text(L(key)))
-            .onSubmit { save() }
-    }
-
-    private func save() {
-        if state.preferences.save(draft) { draft = draft.trimmed }
-    }
-}
-
-// MARK: - Language Packs Section
 
 @available(macOS 26.0, *)
 private struct LanguagePacksSection: View {
@@ -251,39 +254,29 @@ private struct LangPackRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text("\(SupportedLanguage.english.localizedName) ↔ \(target.localizedName)")
-                .font(.callout)
-            Spacer()
-            statusView
-        }
+        LabeledContent("\(SupportedLanguage.english.localizedName) ↔ \(target.localizedName)") { statusView }
     }
 
     @ViewBuilder
     private var statusView: some View {
         switch combinedStatus {
         case .installed:
-            Text(L("pack.installed")).font(.callout).foregroundStyle(.secondary)
+            Text(L("pack.installed"))
         case .downloading:
             HStack(spacing: 6) {
-                ProgressView().scaleEffect(0.7).frame(width: 14, height: 14)
-                Text(L("pack.downloading")).font(.caption).foregroundStyle(.secondary)
+                ProgressView().controlSize(.small)
+                Text(L("pack.downloading"))
             }
         case .notInstalled, .unknown:
             Button(L("pack.download")) {
                 Task { await downloadPair() }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
             .disabled(state.isDownloading)
         case .failed:
             Button(L("pack.retry")) {
                 Task { await downloadPair() }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
             .disabled(state.isDownloading)
-            .tint(.orange)
         }
     }
 

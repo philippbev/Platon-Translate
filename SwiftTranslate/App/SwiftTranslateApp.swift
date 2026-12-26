@@ -12,15 +12,6 @@ struct SwiftTranslateApp: App {
     }
 }
 
-// MARK: - Popover Panel
-
-final class PopoverPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-    /// Esc
-    override func cancelOperation(_ sender: Any?) { AppDelegate.shared?.closePanel() }
-}
-
 // MARK: - AppDelegate
 
 @available(macOS 26.0, *)
@@ -29,8 +20,6 @@ final class PopoverPanel: NSPanel {
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static var shared: AppDelegate?
 
-    private let panelWidth = Theme.panelWidth
-    private var panelHeight: CGFloat = 170
     private let menuBarGap: CGFloat = 6
     private let screenMargin: CGFloat = 8
 
@@ -42,36 +31,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
+        #if SNAPSHOTS
+        Snapshots.start()
+        #else
         NSApp.setActivationPolicy(.accessory)
+        start()
+        #endif
+    }
 
+    private func start() {
         let state = AppState()
         self.appState_ = state
         state.localModel.loadSavedModel()
 
-        let p = PopoverPanel(
-            contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: true
-        )
-        p.level = .popUpMenu
-        // Opens where the user is, also above another app in full screen.
-        // macOS may refuse to activate the app; by default a panel would then stay hidden.
-        p.hidesOnDeactivate = false
-        p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        p.isMovable = false
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.hasShadow = true
-        p.isReleasedWhenClosed = false
-        // This panel contains an editor and must receive keyboard events after
-        // activation, including when opened from another app or another Space.
-        p.becomesKeyOnlyIfNeeded = false
+        let p = PopoverPanel()
         p.delegate = self
-        p.title = AppVariant.name
-
-        let hc = NSHostingController(
-            rootView: MenuBarView()
+        p.setContent(
+            MenuBarView { [weak p] in p?.setContentHeight($0) }
                 .environment(state)
                 .task {
                     HotkeyManager.shared.setup {
@@ -79,25 +55,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     }
                 }
         )
-        hc.sizingOptions = []
-        hc.view.frame = NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight)
-        hc.view.autoresizingMask = [.width, .height]
-        hc.view.wantsLayer = true
-        hc.view.layer?.backgroundColor = NSColor.clear.cgColor
-        p.contentView = hc.view
-
         panel = p
 
         // Status item
-        let item = NSStatusBar.system.statusItem(
-            withLength: AppVariant.isPrototype ? NSStatusItem.variableLength : NSStatusItem.squareLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: AppVariant.isPrototype ? "flask.fill" : "character.bubble.fill",
-                                   accessibilityDescription: AppVariant.name)
-            if AppVariant.isPrototype {
-                button.title = "Proto"
-                button.imagePosition = .imageLeading
-            }
+            button.image = AppVariant.menuBarImage
             button.action = #selector(handleStatusItemClick)
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -160,16 +123,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         guard let state = appState_ else { return }
-        let hc = NSHostingController(rootView: SettingsView().environment(state))
-        let win = NSWindow(contentViewController: hc)
-        win.title = AppVariant.isPrototype ? "\(AppVariant.name) – \(L("settings"))" : L("settings")
-        win.styleMask = [.titled, .closable]
-        win.setContentSize(NSSize(width: 420, height: 580))
+        let win = NSWindow.settings(state: state)
         win.center()
         win.isReleasedWhenClosed = false
         win.delegate = self
         settingsWindow = win
         win.makeKeyAndOrderFront(nil)
+        // Otherwise the shortcut recorder has the focus and the next key press changes the shortcut.
+        win.makeFirstResponder(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -190,15 +151,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // Horizontal: use full screen width (menu bar doesn't reduce horizontal space)
         let screenFrame = screen.frame
-        let idealX = buttonRect.midX - panelWidth / 2
-        let maxX = screenFrame.maxX - panelWidth - screenMargin
+        let idealX = buttonRect.midX - Theme.panelWidth / 2
+        let maxX = screenFrame.maxX - Theme.panelWidth - screenMargin
         let minX = screenFrame.minX + screenMargin
         let originX = max(minX, min(idealX, maxX))
 
         // Panel hangs below the menu bar, clamped to stay inside the visible frame
         let top = min(buttonRect.minY, visible.maxY) - menuBarGap
-        let panelY = max(visible.minY + screenMargin, top - panelHeight)
-        panel.setFrame(NSRect(x: originX, y: panelY, width: panelWidth, height: panelHeight), display: false)
+        let panelY = max(visible.minY + screenMargin, top - panel.contentHeight)
+        panel.setFrame(NSRect(x: originX, y: panelY, width: Theme.panelWidth, height: panel.contentHeight), display: false)
 
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
@@ -223,25 +184,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    /// Follows the height of the content. The top edge stays in place.
-    func setPanelHeight(_ height: CGFloat) {
-        // Called during layout, where a window must not be resized.
-        DispatchQueue.main.async { [self] in
-            guard let panel, height != panelHeight else { return }
-            panelHeight = height
-            let frame = panel.frame
-            panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - height, width: panelWidth, height: height), display: true)
-            panel.invalidateShadow()
-        }
-    }
-
     func closePanel() {
         if panel?.isVisible == true { appState_?.panelClosed() }
         panel?.orderOut(nil)
+        appState_?.showsHistory = false
         if let monitor = clickOutsideMonitor {
             NSEvent.removeMonitor(monitor)
             clickOutsideMonitor = nil
         }
+    }
+
+    /// After leaving the history, typing continues in the original.
+    func focusInput() {
+        guard let panel else { return }
+        focusInputField(in: panel, attempt: 0)
     }
 
     private func focusInputField(in panel: NSPanel, attempt: Int) {
