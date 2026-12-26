@@ -37,7 +37,7 @@ struct HistoryView: View {
 
     private var list: some View {
         List(entries, selection: $selection) { entry in
-            HistoryRow(entry: entry)
+            HistoryRow(entry: entry, isSelected: selection == entry.id)
                 .frame(height: Self.rowHeight)
                 .contentShape(.rect)
                 .onHover { isInside in
@@ -49,15 +49,17 @@ struct HistoryView: View {
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
                 .listRowBackground(
-                    Theme.surface
-                        .fill(.quinary)
-                        .opacity(hovered == entry.id && selection != entry.id ? 1 : 0)
+                    Theme.surfaceShape
+                        .fill(.theme(selection == entry.id ? Theme.accent : Theme.surface))
+                        .opacity(hovered == entry.id || selection == entry.id ? 1 : 0)
+                        // Undoes the wider list below, so the row ends at the margin.
+                        .padding(.horizontal, Theme.margin)
                 )
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
         // The list insets its rows; without this, their text would not line up with the header.
-        .padding(.horizontal, -10)
+        .padding(.horizontal, -Theme.margin)
         .environment(\.defaultMinListRowHeight, Self.rowHeight)
         .frame(idealHeight: min(CGFloat(entries.count) * Self.rowHeight + 12, Self.maxHeight), maxHeight: .infinity)
         // Return on the selected row
@@ -84,11 +86,14 @@ struct HistoryView: View {
 @available(macOS 26.0, *)
 private struct HistoryRow: View {
     let entry: HistoryEntry
+    let isSelected: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(Self.singleLine(entry.source))
-            Text(Self.singleLine(entry.translation)).foregroundStyle(.secondary)
+                .foregroundStyle(.theme(isSelected ? Theme.onAccent : Theme.ink))
+            Text(Self.singleLine(entry.translation))
+                .foregroundStyle(.theme(isSelected ? Theme.onAccentMuted : Theme.inkMuted))
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -17,7 +17,7 @@ struct SetupPage<Details: View, Actions: View>: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text(subtitle).foregroundStyle(.secondary)
+                    Text(subtitle).foregroundStyle(.theme(Theme.inkMuted))
                     VStack(alignment: .leading, spacing: 8) { details }
                         .labelIconToTitleSpacing(8)
                         .labelReservedIconWidth(18)
@@ -67,7 +67,7 @@ struct OnboardingView: View {
             Label(L("feature.hotkey"), systemImage: "keyboard")
         } actions: {
             Button(L("onboarding.continue")) { showsWelcome = false }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -85,15 +85,15 @@ struct OnboardingView: View {
                     }
                     Text(L("download.apple.instructions"))
                 case .failed(let message):
-                    Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.theme(Theme.danger))
                 case .idle, .ready:
                     Text(L("download.size.hint"))
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.theme(Theme.inkMuted))
         } actions: {
             Button(downloadTitle) { Task { await state.startDownload() } }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(state.isDownloading)
         }
@@ -105,7 +105,7 @@ struct OnboardingView: View {
             Label(L("tip.autocopy"), systemImage: "document.on.document")
         } actions: {
             Button(L("onboarding.finish")) { state.onboardingCompleted = true }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
         }
     }

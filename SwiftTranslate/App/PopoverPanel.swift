@@ -36,10 +36,11 @@ final class PopoverPanel: NSPanel {
         // "Increase contrast" by itself.
         let glass = NSGlassEffectView(frame: bounds)
         glass.cornerRadius = Theme.cornerRadius
-        // The window color in between keeps text readable above any background.
+        // The panel color in between keeps text readable above any background.
         let host = NSHostingView(rootView: content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor).opacity(0.75)))
+            .foregroundStyle(.theme(Theme.ink))
+            .background(.theme(Theme.panel).opacity(0.75)))
         host.sizingOptions = []
         host.frame = bounds
         // Without the clip, the window shadow would follow the square corners.

@@ -219,7 +219,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// The arrow keys and Return go to the list. SwiftUI's own focus does not reach it in this panel.
     func focusHistory() {
-        focus(NSTableView.self)
+        // The rows draw their selection themselves: the system's text on it would be white in the dark appearance too.
+        focus(NSTableView.self) { $0.selectionHighlightStyle = .none }
     }
 
     private func focus<T: NSView>(_ type: T.Type, attempt: Int = 0, where predicate: @escaping (T) -> Bool = { _ in true },

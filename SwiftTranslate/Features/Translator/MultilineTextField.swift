@@ -5,6 +5,7 @@ import AppKit
 struct MultilineTextField: NSViewRepresentable {
     @Binding var text: String
     var placeholder = ""
+    var placeholderColor = Theme.placeholder
     var label = ""
     let font: NSFont
     var isEditable = true
@@ -60,6 +61,7 @@ struct MultilineTextField: NSViewRepresentable {
         tv.isGrammarCheckingEnabled = false
         tv.textContainerInset = Theme.textInset
         tv.drawsBackground = false
+        tv.insertionPointColor = Theme.accent
         tv.setAccessibilityLabel(label)
         sv.documentView = tv
         return sv
@@ -71,6 +73,7 @@ struct MultilineTextField: NSViewRepresentable {
         coordinator.parent = self
         if tv.isEditable != isEditable { tv.isEditable = isEditable }
         if tv.placeholderText != placeholder { tv.placeholderText = placeholder }
+        tv.placeholderColor = placeholderColor
         if tv.placeholderFont != font { tv.placeholderFont = font }
         tv.onPaste = { coordinator.parent.onPaste?() }
 
@@ -92,13 +95,13 @@ struct MultilineTextField: NSViewRepresentable {
 
     private func applyAttributes(to tv: NSTextView) {
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: NSColor.labelColor
+            .font: font, .foregroundColor: Theme.ink
         ]
         tv.typingAttributes = attributes
         guard let storage = tv.textStorage else { return }
         storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length))
         if let highlight, NSMaxRange(highlight) <= storage.length {
-            storage.addAttribute(.backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.2), range: highlight)
+            storage.addAttribute(.backgroundColor, value: Theme.highlight, range: highlight)
         }
     }
 
@@ -143,6 +146,7 @@ private final class TextScrollView: NSScrollView {
 
 final class PlaceholderTextView: NSTextView {
     var placeholderText = "" { didSet { needsDisplay = true } }
+    var placeholderColor = Theme.placeholder
     var placeholderFont: NSFont? { didSet { needsDisplay = true } }
     var onPaste: (() -> Void)?
 
@@ -170,7 +174,7 @@ final class PlaceholderTextView: NSTextView {
         super.draw(dirtyRect)
         guard string.isEmpty else { return }
         NSAttributedString(string: placeholderText, attributes: [
-            .foregroundColor: NSColor.placeholderTextColor, .font: placeholderFont ?? .systemFont(ofSize: 15)
+            .foregroundColor: placeholderColor, .font: placeholderFont ?? .systemFont(ofSize: 15)
         ]).draw(at: NSPoint(x: textContainerInset.width, y: textContainerInset.height))
     }
 }

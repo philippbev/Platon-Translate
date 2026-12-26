@@ -9,7 +9,10 @@ extension NSWindow {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         func add(_ title: String, _ symbol: String, _ view: some View) {
-            let page = NSHostingController(rootView: view.environment(state).frame(width: 500))
+            let page = NSHostingController(rootView: view.environment(state)
+                .scrollContentBackground(.hidden)
+                .frame(width: 500)
+                .background(.theme(Theme.panel)))
             page.sizingOptions = .preferredContentSize
             page.title = title
             let item = NSTabViewItem(viewController: page)
@@ -23,6 +26,7 @@ extension NSWindow {
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference
+        window.backgroundColor = Theme.panel
         return window
     }
 }
@@ -88,7 +92,7 @@ private struct GeneralSettings: View {
             } footer: {
                 Text("\(AppVariant.name) \(appVersion), Philipp Bevier")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.theme(Theme.inkMuted))
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
             }

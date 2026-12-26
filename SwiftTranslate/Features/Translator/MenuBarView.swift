@@ -48,12 +48,12 @@ struct ModelSetupView: View {
     var body: some View {
         SetupPage(title: L("model.setup.title"), subtitle: L("model.setup.subtitle")) {
             if state.localModel.status == .failed {
-                Label(L("model.setup.failed"), systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                Label(L("model.setup.failed"), systemImage: "exclamationmark.triangle").foregroundStyle(.theme(Theme.danger))
             }
         } actions: {
             Button(L("model.setup.later")) { state.localModel.skipSetup() }
             Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -111,7 +111,7 @@ private struct LanguageBar: View {
                 }
                 Spacer(minLength: 8)
                 Button { state.swap() } label: {
-                    Label(L("swap.languages"), systemImage: "arrow.left.arrow.right")
+                    Label(L("swap.languages"), systemImage: "arrow.left.arrow.right").foregroundStyle(.theme(Theme.inkMuted))
                 }
                 .help(Text(L("swap.languages")))
                 .accessibilityHint(L("a11y.swap.hint"))
@@ -124,7 +124,9 @@ private struct LanguageBar: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Button { state.showsHistory = true } label: { Label(L("history"), systemImage: "clock") }
+                Button { state.showsHistory = true } label: {
+                    Label(L("history"), systemImage: "clock").foregroundStyle(.theme(Theme.inkMuted))
+                }
                     .help(Text(L("history")))
             }
             .frame(width: Theme.columnWidth)
@@ -186,6 +188,7 @@ private struct TextColumns: View {
                 MultilineTextField(
                     text: Binding(get: { state.translatedText }, set: { state.resultEdited($0) }),
                     placeholder: state.errorMessage == nil ? L("output.placeholder") : "",
+                    placeholderColor: Theme.inkMuted,
                     label: L("a11y.result"),
                     font: font,
                     isEditable: !state.isTranslating && !state.translatedText.isEmpty,
@@ -209,7 +212,7 @@ private struct TextColumns: View {
     private var errorText: some View {
         if let message = state.errorMessage {
             Text(message)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.theme(Theme.inkMuted))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Theme.textInset.width)
                 .padding(.vertical, Theme.textInset.height)
@@ -220,7 +223,7 @@ private struct TextColumns: View {
         Text("\(state.sourceText.count.formatted()) / \(AppState.maxInputLength.formatted())")
             .font(.callout)
             .monospacedDigit()
-            .foregroundStyle(state.sourceText.count > AppState.maxInputLength ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .foregroundStyle(state.sourceText.count > AppState.maxInputLength ? .theme(Theme.danger) : .theme(Theme.inkMuted))
             .accessibilityLabel(String(format: L("a11y.charcount"), state.sourceText.count))
             .padding(.leading, Theme.textInset.width)
             .frame(height: ResultBar.height)
@@ -250,11 +253,11 @@ private struct SuggestionRow: View {
                         set: { state.suggestion?.source = $0 }
                     ))
                     .textFieldStyle(.plain)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.theme(Theme.ink))
                     .padding(.horizontal, 7)
                     .onSubmit { state.confirmSuggestion() }
                 }
-                .background(.quaternary, in: .rect(cornerRadius: 6))
+                .background(.theme(Theme.field), in: .rect(cornerRadius: 6))
                 .frame(maxWidth: 120, alignment: .leading)
                 .fixedSize()
                 .help(Text(L("preference.source")))
@@ -263,7 +266,7 @@ private struct SuggestionRow: View {
                 .truncationMode(.tail)
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.theme(Theme.inkMuted))
         .padding(.horizontal, Theme.textInset.width)
         .frame(height: 30)
     }
@@ -282,12 +285,12 @@ private struct ResultBar: View {
         HStack(spacing: 8) {
             if state.suggestion != nil {
                 Button(L("preference.remember")) { state.confirmSuggestion() }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .disabled(state.suggestion?.isValid != true)
                 Button(L("preference.no")) { state.dismissSuggestion() }
                     .buttonStyle(.bordered)
             } else {
-                status.font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                status.font(.callout).foregroundStyle(.theme(Theme.inkMuted)).lineLimit(1)
             }
             Spacer(minLength: 0)
             copyButton
@@ -312,6 +315,7 @@ private struct ResultBar: View {
                 Image(systemName: state.showCopied ? "checkmark" : "document.on.document")
                     .contentTransition(.symbolEffect(.replace))
             }
+            .foregroundStyle(.theme(Theme.inkMuted))
         }
         .buttonStyle(.accessoryBar)
         .controlSize(.regular)
