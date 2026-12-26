@@ -15,36 +15,28 @@ enum Theme {
 
     static let surfaceShape = RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
 
-    // Marble and olive, each for the light and the dark appearance.
-    static let panel = color(0xf7f8f5, 0x1f221c)
-    static let surface = color(0xe9ece3, 0x2b2f26)
-    static let field = color(0xdce0d3, 0x3b4034)
-    static let ink = color(0x1c1f18, 0xedefe8)
-    static let inkMuted = color(0x585e4f, 0xabb1a1)
-    static let placeholder = color(0x6a7060, 0x969c8b)
-    /// Separators, only in the settings.
-    static let line = color(0xd3d7ca, 0x3a3f33)
-    /// At most one filled area per view. AccentColor in Assets.xcassets has the same values for AppKit's own controls.
-    /// An accent color chosen in the System Settings wins, with the system's text color on it.
-    static let accent = color(0x566b2a, 0xb3c57c, ifChosen: .controlAccentColor)
-    static let onAccent = color(0xffffff, 0x1c220f, ifChosen: .alternateSelectedControlTextColor)
-    static let onAccentMuted = color(0xe6ecd6, 0x3a4520, ifChosen: .alternateSelectedControlTextColor)
+    // One color per role, with its light and dark value. For now the system's neutral colors, which adapt by
+    // themselves; `color(light, dark)` makes one of the app's own.
+    static let panel = NSColor.windowBackgroundColor
+    static let surface = NSColor.quinaryLabel
+    static let field = NSColor.quaternaryLabelColor
+    static let ink = NSColor.labelColor
+    static let inkMuted = NSColor.secondaryLabelColor
+    static let placeholder = NSColor.placeholderTextColor
+    /// At most one filled area per view.
+    static let accent = NSColor.controlAccentColor
+    static let onAccent = NSColor.alternateSelectedControlTextColor
+    static let onAccentMuted = NSColor.alternateSelectedControlTextColor.withAlphaComponent(0.8)
     /// Behind the corrected word.
-    static let highlight = color(0xd3dcb9, 0x4c5832)
-    static let danger = color(0xa8281c, 0xff9c8f)
+    static let highlight = NSColor.controlAccentColor.withAlphaComponent(0.2)
+    static let danger = NSColor.systemRed
 
-    private static var hasChosenAccent: Bool { UserDefaults.standard.object(forKey: "AppleAccentColor") != nil }
-
-    private static func color(_ light: Int, _ dark: Int, ifChosen chosen: NSColor? = nil) -> NSColor {
+    static func color(_ light: Int, _ dark: Int) -> NSColor {
         func rgb(_ value: Int) -> NSColor {
             NSColor(srgbRed: CGFloat(value >> 16 & 0xff) / 255, green: CGFloat(value >> 8 & 0xff) / 255,
                     blue: CGFloat(value & 0xff) / 255, alpha: 1)
         }
-        let (light, dark) = (rgb(light), rgb(dark))
-        return NSColor(name: nil) {
-            if let chosen, hasChosenAccent { return chosen }
-            return $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-        }
+        return NSColor(name: nil) { rgb($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light) }
     }
 }
 
