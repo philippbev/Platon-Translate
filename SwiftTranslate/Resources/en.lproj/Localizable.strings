@@ -69,6 +69,9 @@
 "pack.installed" = "Installed";
 "pack.download" = "Download";
 "pack.retry" = "Retry";
+"pack.remove.title" = "Remove language packs";
+"pack.remove.hint" = "macOS only allows this in System Settings. Click “Remove” next to the language there.";
+"pack.remove" = "System Settings…";
 
 // MARK: - Local Model
 "settings.model" = "Local Model";
@@ -144,3 +147,9 @@
 "settings.tab.words" = "Words";
 "settings.tab.model" = "Model";
 "preference.instead %@" = "Instead of “%@”";
+
+// MARK: - Model unloaded, no language packs
+"unloaded.title" = "Gemma is unloaded";
+"unloaded.subtitle" = "Load Gemma to keep translating.";
+"unloaded.packs" = "Without Gemma, Apple translates. This needs a one-time download of Apple’s language packs.";
+"unloaded.packs.button" = "Download Language Packs…";

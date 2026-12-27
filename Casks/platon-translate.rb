@@ -1,6 +1,6 @@
 cask "platon-translate" do
-  version "1.1.0"
-  sha256 "367634f812825263b542c55ed8cdb208c30c9347f5a87837de680b9eeaa5afee"
+  version "1.1.1"
+  sha256 "7d29bed690aae58a64919a351cdde939c990b5d8b8bb118ec3d65987440b57ed"
 
   url "https://github.com/philippbev/Platon-Translate/releases/download/v#{version}/Platon-Translate-#{version}.dmg"
   name "Platon Translate"

@@ -120,6 +120,7 @@ enum Snapshots {
             $0.translationSessionUnavailable()
         }
         try await panel("14_entladen") { fill($0, sentence); $0.unloadModel() }
+        try await panel("21_entladen_ohne_sprachpakete") { $0.onboardingCompleted = false; $0.unloadModel() }
         if isWanted("15_modell_entladen") {
             let state = try await makeState(isSetUp: true)
             state.unloadModel()
