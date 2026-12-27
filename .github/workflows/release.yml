@@ -54,13 +54,15 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
+      # Also after a failure: notarize.zip holds the signed app, and Apple may accept it later.
       - name: Keep the package for testing
-        if: ${{ !inputs.publish }}
+        if: ${{ !cancelled() && !inputs.publish }}
         uses: actions/upload-artifact@v4
         with:
           name: Platon-Translate-signed-test
           path: |
             .build/release-package/*.dmg
+            .build/release-package/notarize.zip
             .build/release-package/SHA256.txt
             .build/release-package/appcast.xml
           retention-days: 7

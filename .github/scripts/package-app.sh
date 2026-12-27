@@ -34,12 +34,7 @@ bash .github/scripts/verify-app.sh "$app"
 
 if [ -n "${NOTARY_KEY_PATH:-}" ]; then
   plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist" >/dev/null || { echo "Info.plist has no SUPublicEDKey, so this version could never update itself." >&2; exit 1; }
-  ditto -c -k --keepParent "$app" "$output_dir/notarize.zip"
-  xcrun notarytool submit "$output_dir/notarize.zip" --wait \
-    --key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID"
-  # Fails if Apple rejected the app.
-  xcrun stapler staple "$app"
-  spctl --assess --type execute --verbose "$app"
+  bash .github/scripts/notarize-app.sh "$app" "$output_dir/notarize.zip"
 fi
 
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
