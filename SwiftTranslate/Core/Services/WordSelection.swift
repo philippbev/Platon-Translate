@@ -79,6 +79,15 @@ struct WordSelection: Equatable {
         return String(otherLine[otherSentences[index]])
     }
 
+    /// Without the article or word that already stands before the gap; models like to repeat it.
+    private func withoutLead(_ option: String) -> String {
+        guard let previous = before.split(whereSeparator: \.isWhitespace).last?.lowercased(),
+              let space = option.firstIndex(of: " ") else { return option }
+        let first = option[..<space].lowercased(), articles = CorrectionDetector.articles
+        guard first == previous || articles.contains(first) && articles.contains(previous) else { return option }
+        return option[space...].trimmingCharacters(in: .whitespaces)
+    }
+
     /// The model's answer as a list, without numbering, repetitions and the word itself.
     func options(from answer: String) -> [String] {
         let startsSentence = range.lowerBound == sentenceRange.lowerBound && word.first?.isUppercase == true
@@ -86,6 +95,7 @@ struct WordSelection: Equatable {
         for line in answer.split(whereSeparator: \.isNewline) {
             var option = line.replacingOccurrences(of: #"^\s*(?:[-*•]|\d+[.)])\s+"#, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\"“”„*_.,;:")))
+            option = withoutLead(option)
             if startsSentence { option = option.prefix(1).uppercased() + option.dropFirst() }
             guard option.contains(where: \.isLetter), option.count <= 60,
                   option.split(separator: " ").count <= Self.maxWords + 1,

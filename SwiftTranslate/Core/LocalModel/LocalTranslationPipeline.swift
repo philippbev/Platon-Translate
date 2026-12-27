@@ -100,11 +100,16 @@ struct LocalTranslationPipeline: Sendable {
 
     func alternatives(for selection: WordSelection, in request: TranslationRequest) async throws -> [String] {
         let source = request.source.englishName, target = request.target.englishName, word = selection.word
+        // Outside English, articles and endings are adjusted afterwards, so another gender is fine.
+        let fit = request.target == .english
+            ? "that can stand in the gap without changing any other word"
+            : "that can stand in the gap; articles and endings around it may change, so nouns of any gender are welcome"
+        let form = request.target == .english ? "grammatical form" : "part of speech and number"
         let answer = try await generator.generate(
             instruction: """
             A translator wants to replace "\(word)" in the \(target) translation. List up to 5 \(target) words \
-            or phrases that can stand in the gap without changing any other word. Each must keep the meaning \
-            of the \(source) text and have the same grammatical form as "\(word)". Never repeat "\(word)". \
+            or phrases \(fit). Each must keep the meaning \
+            of the \(source) text and have the same \(form) as "\(word)". Never repeat "\(word)". \
             If fewer than 5 fit, list fewer. Most natural first. One per line, only the words that fill \
             the gap, no numbering.
             """,

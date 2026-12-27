@@ -9,7 +9,7 @@ struct WordCorrection: Equatable {
 /// Recognizes that one word or short phrase of a translation was replaced by another.
 enum CorrectionDetector {
     private static let maxWords = 3
-    private static let articles: Set<String> = [
+    static let articles: Set<String> = [
         "a", "an", "the", "der", "die", "das", "den", "dem", "des",
         "ein", "eine", "einen", "einem", "einer", "eines"
     ]

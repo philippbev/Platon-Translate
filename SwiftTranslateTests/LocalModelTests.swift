@@ -36,7 +36,8 @@ private final class StubLocal: TextTranslating, SourceWordFinding, WordReplacing
     var options = ["meeting", "session"]
     func alternatives(for selection: WordSelection, in request: TranslationRequest) async throws -> [String] { options }
     func replacing(_ selection: WordSelection, with word: String, in request: TranslationRequest) async throws -> String {
-        selection.replacingSentence(with: selection.withOtherArticle(word) ?? selection.plain(word))
+        let plain = selection.plain(word), fitting = word.first.map { "aeiou".contains($0) } == true ? " an \(word)" : " a \(word)"
+        return selection.replacingSentence(with: plain.contains(fitting) ? plain : selection.withOtherArticle(word) ?? plain)
     }
 }
 
@@ -778,6 +779,10 @@ struct AlternativeTests {
         #expect(word.options(from: "1. soon\n- promptly.\nSoon\nshortly\n\n\"in due course\"") == ["soon", "promptly", "in due course"])
         #expect(try select("Feedback", in: "Feedback is welcome.").options(from: "input\ncomments") == ["Input", "Comments"])
         #expect(word.options(from: "a\nb\nc\nd\ne\nf").count == 5)
+        // The article already stands before the gap.
+        #expect(try select("Termin", in: "Der Termin steht.").options(from: "Der Besuch\nDie Besprechung\nBesuch\nTermin der Woche\nDer Termin")
+            == ["Besuch", "Besprechung", "Termin der Woche"])
+        #expect(try select("offer", in: "We got a good offer.").options(from: "good proposal\nthe bid") == ["proposal", "the bid"])
     }
 
     @Test("Einsetzen ändert im Englischen nur Wort und Artikel, auch wenn das Modell mehr umbaut")

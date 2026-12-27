@@ -154,6 +154,7 @@ struct MultilineTextField: NSViewRepresentable {
 
     // MARK: - Coordinator
 
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MultilineTextField
         var highlight: NSRange?
