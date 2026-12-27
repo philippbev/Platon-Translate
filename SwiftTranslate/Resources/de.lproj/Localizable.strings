@@ -70,7 +70,7 @@
 "pack.download" = "Laden";
 "pack.retry" = "Erneut";
 "pack.remove.title" = "Sprachpakete löschen";
-"pack.remove.hint" = "macOS erlaubt das nur in den Systemeinstellungen. Dort bei der Sprache auf „Entfernen“ klicken.";
+"pack.remove.hint" = "Das geht nur in macOS selbst. In der Liste dort bei der Sprache auf „Entfernen“ klicken.";
 "pack.remove" = "Systemeinstellungen…";
 
 // MARK: - Local Model
