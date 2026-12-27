@@ -126,3 +126,9 @@
 "settings.tab.words" = "Wörter";
 "settings.tab.model" = "Modell";
 "preference.instead %@" = "Statt „%@“";
+
+// MARK: - Model unloaded, no language packs
+"unloaded.title" = "Gemma ist entladen";
+"unloaded.subtitle" = "Lade Gemma, um weiter zu übersetzen.";
+"unloaded.packs" = "Ohne Gemma übersetzt Apple. Dafür müssen einmalig Apples Sprachpakete heruntergeladen werden.";
+"unloaded.packs.button" = "Sprachpakete herunterladen…";
