@@ -11,17 +11,18 @@ if [ -e "$output_app" ]; then
   echo "Output already exists: $output_app" >&2
   exit 1
 fi
-for resource in SwiftTranslate SwiftTranslate_SwiftTranslate.bundle KeyboardShortcuts_KeyboardShortcuts.bundle; do
+for resource in SwiftTranslate SwiftTranslate_SwiftTranslate.bundle KeyboardShortcuts_KeyboardShortcuts.bundle Sparkle.framework; do
   if [ ! -e "$build_dir/$resource" ]; then
     echo "Required build output is missing: $build_dir/$resource" >&2
     exit 1
   fi
 done
 
-mkdir -p "$output_app/Contents/MacOS" "$output_app/Contents/Resources"
+mkdir -p "$output_app/Contents/MacOS" "$output_app/Contents/Resources" "$output_app/Contents/Frameworks"
 cp "$build_dir/SwiftTranslate" "$output_app/Contents/MacOS/SwiftTranslate"
 cp -R "$build_dir/SwiftTranslate_SwiftTranslate.bundle" "$output_app/Contents/Resources/"
 cp -R "$build_dir/KeyboardShortcuts_KeyboardShortcuts.bundle" "$output_app/Contents/Resources/"
+ditto "$build_dir/Sparkle.framework" "$output_app/Contents/Frameworks/Sparkle.framework"
 # Gemma needs these: the tokenizer's resources and the Metal library of MLX.
 for bundle in "$build_dir"/swift-transformers_*.bundle "$build_dir"/swift-crypto_*.bundle; do
   if [ -e "$bundle" ]; then cp -R "$bundle" "$output_app/Contents/Resources/"; fi

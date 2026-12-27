@@ -10,5 +10,11 @@
     <true/>
     <key>com.apple.security.network.client</key>
     <true/>
+    <!-- Connection to Sparkle's installer, which works outside of the sandbox -->
+    <key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+    <array>
+        <string>com.philippbev.SwiftTranslate-spks</string>
+        <string>com.philippbev.SwiftTranslate-spki</string>
+    </array>
 </dict>
 </plist>

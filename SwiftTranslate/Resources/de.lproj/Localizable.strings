@@ -126,3 +126,18 @@
 "settings.tab.words" = "Wörter";
 "settings.tab.model" = "Modell";
 "preference.instead %@" = "Statt „%@“";
+
+// MARK: - Updates
+"settings.updates" = "Updates";
+"settings.updates.automatic" = "Täglich nach Updates suchen";
+"settings.updates.check" = "Jetzt suchen";
+"update.available %@" = "Version %@ ist da.";
+"update.install" = "Aktualisieren";
+"update.checking" = "Suche…";
+"update.uptodate" = "Aktuell";
+"update.check.failed" = "Suche fehlgeschlagen";
+"update.downloading" = "Update wird geladen…";
+"update.installing" = "Update wird installiert, die App startet gleich neu…";
+"update.failed" = "Das Update hat nicht geklappt.";
+"update.retry" = "Erneut versuchen";
+"menu.update %@" = "Auf Version %@ aktualisieren";

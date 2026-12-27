@@ -66,6 +66,7 @@ final class AppState {
     private var chosenTarget: SupportedLanguage {
         didSet { defaults.set(chosenTarget.id, forKey: "chosenTarget") }
     }
+    let updater = Updater()
     var isTranslating = false
     /// The panel shows the history instead of the translator.
     var showsHistory = false

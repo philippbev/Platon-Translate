@@ -31,6 +31,14 @@
     <true/>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2024 Philipp Bev. All rights reserved.</string>
+    <key>SUFeedURL</key>
+    <string>https://github.com/philippbev/Platon-Translate/releases/latest/download/appcast.xml</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
+    <key>SUEnableInstallerLauncherService</key>
+    <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>

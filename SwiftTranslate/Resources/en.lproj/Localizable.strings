@@ -126,3 +126,18 @@
 "settings.tab.words" = "Words";
 "settings.tab.model" = "Model";
 "preference.instead %@" = "Instead of “%@”";
+
+// MARK: - Updates
+"settings.updates" = "Updates";
+"settings.updates.automatic" = "Look for updates every day";
+"settings.updates.check" = "Check Now";
+"update.available %@" = "Version %@ is available.";
+"update.install" = "Update";
+"update.checking" = "Checking…";
+"update.uptodate" = "Up to date";
+"update.check.failed" = "Check failed";
+"update.downloading" = "Downloading the update…";
+"update.installing" = "Installing the update, the app restarts in a moment…";
+"update.failed" = "The update did not work.";
+"update.retry" = "Try Again";
+"menu.update %@" = "Update to Version %@";

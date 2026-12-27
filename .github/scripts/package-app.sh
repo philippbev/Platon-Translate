@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Builds the app for distribution (Apple silicon only, ad-hoc signed) and packs it into a DMG.
+# Builds the app for distribution (Apple silicon only) and packs it into a DMG.
+# Without further settings, the signature is ad hoc. A release sets all of these:
+#   SIGNING_IDENTITY                               Developer ID certificate in the keychain
+#   NOTARY_KEY_PATH NOTARY_KEY_ID NOTARY_ISSUER_ID App Store Connect key for the notarization
+#   SPARKLE_PRIVATE_KEY                            signs the update and writes appcast.xml
 set -euo pipefail
 if [ "$#" -ne 1 ]; then
   echo "Usage: bash .github/scripts/package-app.sh OUTPUT_DIR" >&2
@@ -25,8 +29,18 @@ swift build -c release --build-system native --arch arm64
 build_dir=$(swift build -c release --build-system native --arch arm64 --show-bin-path)
 bash .github/scripts/bundle-app.sh "$build_dir" "$app" "$output_dir/mlx/mlx/lib/mlx.metallib"
 cp "$output_dir"/mlx/*.dist-info/licenses/LICENSE "$app/Contents/Resources/mlx-swift_Cmlx.bundle/LICENSE"
-codesign --deep --force --sign - --entitlements SwiftTranslate/Support/SwiftTranslate.entitlements "$app"
+bash .github/scripts/sign-app.sh "$app"
 bash .github/scripts/verify-app.sh "$app"
+
+if [ -n "${NOTARY_KEY_PATH:-}" ]; then
+  plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist" >/dev/null || { echo "Info.plist has no SUPublicEDKey, so this version could never update itself." >&2; exit 1; }
+  ditto -c -k --keepParent "$app" "$output_dir/notarize.zip"
+  xcrun notarytool submit "$output_dir/notarize.zip" --wait \
+    --key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID"
+  # Fails if Apple rejected the app.
+  xcrun stapler staple "$app"
+  spctl --assess --type execute --verbose "$app"
+fi
 
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 dmg="$output_dir/Platon-Translate-$version.dmg"
@@ -34,4 +48,7 @@ ln -s /Applications "$output_dir/staging/Applications"
 hdiutil create -volname "Platon Translate" -srcfolder "$output_dir/staging" -format UDZO "$dmg"
 hdiutil verify "$dmg"
 (cd "$output_dir" && shasum -a 256 "$(basename "$dmg")" > SHA256.txt)
+if [ -n "${SPARKLE_PRIVATE_KEY:-}" ]; then
+  bash .github/scripts/write-appcast.sh "$app" "$dmg" "$output_dir/appcast.xml"
+fi
 printf 'Install candidate: %s\n' "$dmg"

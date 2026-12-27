@@ -24,6 +24,8 @@ build_dir=$(swift build -c release --build-system native --show-bin-path)
 bash .github/scripts/bundle-app.sh "$build_dir" "$app" "$metallib"
 info="$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.philippbev.SwiftTranslate.Prototype" "$info"
-codesign --deep --force --sign - --entitlements SwiftTranslate/Support/SwiftTranslate.entitlements "$app"
+# The prototype must not replace itself with the released app.
+/usr/libexec/PlistBuddy -c "Delete :SUFeedURL" "$info"
+SIGNING_IDENTITY=- bash .github/scripts/sign-app.sh "$app"
 codesign --verify --deep --strict "$app"
 printf 'Prototype: %s\n' "$app"

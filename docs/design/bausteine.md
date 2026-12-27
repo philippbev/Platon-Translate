@@ -106,6 +106,18 @@ Original und Übersetzung in derselben Schrift und Größe, damit die Zeilen auf
 
 ---
 
+## Baustein: UpdateRow
+
+Eine Zeile unter den Texten, wenn es eine neue Version gibt: „Version 1.2 ist da.“ und „Aktualisieren“.
+
+- Text in `ink-muted`, Knopf in `field`. Kein Punkt am Symbol, kein Dialog, keine Mitteilung.
+- Eine fehlgeschlagene Suche steht nur in den Einstellungen.
+
+**Code:** `UpdateRow` in `MenuBarView.swift`, `Updater.swift`
+
+
+---
+
 ## Baustein: SuggestionRow
 
 Fragt nach einer Korrektur, ob die App sich das Wort merken soll.

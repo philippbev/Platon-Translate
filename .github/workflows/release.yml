@@ -21,10 +21,33 @@ jobs:
       - name: Run tests
         run: swift test
 
-      - name: Build and verify installation package
-        run: bash .github/scripts/package-app.sh .build/release-package
+      # The runner is deleted afterwards, and with it this keychain.
+      - name: Prepare signing
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          printf '%s' "$NOTARY_KEY_P8" > "$RUNNER_TEMP/notary.p8"
         env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+
+      - name: Build, notarize and verify installation package
+        run: NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8" bash .github/scripts/package-app.sh .build/release-package
+        env:
+          # The app compares this number to find newer versions, so it has to keep growing.
           SWIFTTRANSLATE_BUILD_NUMBER: ${{ github.run_number }}
+          SIGNING_IDENTITY: Developer ID Application
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
       # The version comes from Info.plist. An existing release is never replaced, because the
       # Homebrew cask contains the checksum of its DMG.
@@ -42,7 +65,7 @@ jobs:
           brew install --cask philippbev/platon-translate/platon-translate
           \`\`\`
 
-          The app is not notarized by Apple, so macOS blocks the first start. Allow it under **System Settings → Privacy & Security → Open Anyway**.
+          The app tells you about new versions and updates itself after a click.
 
           For Gemma, also download the model \`lmstudio-community/gemma-4-E4B-it-MLX-4bit\` in [LM Studio](https://lmstudio.ai) and choose its folder at the first start.
 
@@ -53,7 +76,7 @@ jobs:
           $(cat .build/release-package/SHA256.txt)
           \`\`\`
           NOTES
-          gh release create "v$version" .build/release-package/*.dmg .build/release-package/SHA256.txt \
+          gh release create "v$version" .build/release-package/*.dmg .build/release-package/SHA256.txt .build/release-package/appcast.xml \
             --target "$GITHUB_SHA" --title "Platon Translate $version" --latest --notes-file notes.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
