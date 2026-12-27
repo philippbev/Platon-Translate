@@ -141,3 +141,9 @@
 "update.failed" = "The update did not work.";
 "update.retry" = "Try Again";
 "menu.update %@" = "Update to Version %@";
+
+// MARK: - Model unloaded, no language packs
+"unloaded.title" = "Gemma is unloaded";
+"unloaded.subtitle" = "Load Gemma to keep translating.";
+"unloaded.packs" = "Without Gemma, Apple translates. This needs a one-time download of Apple’s language packs.";
+"unloaded.packs.button" = "Download Language Packs…";
