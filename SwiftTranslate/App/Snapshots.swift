@@ -15,6 +15,7 @@ enum Snapshots {
     private static var backdrop: NSWindow!
     private static var openWindow: NSWindow?
 
+    private static var isEngineAvailable = true
     private static let word = ("Vorschlag", "Suggestion")
     private static let nutshell = ("In einer Nussschale", "In a nutshell")
     private static let sentence = ("Können wir den Termin auf Freitag verschieben?", "Can we move the appointment to Friday?")
@@ -85,6 +86,15 @@ enum Snapshots {
                 select("appointment")
                 state.showAlternatives(for: (state.translatedText as NSString).range(of: "appointment"))
             }
+            isEngineAvailable = false
+            try await panel("21_ohne_gemma_\(scheme)") { state in
+                fill(state, sentence)
+                state.unloadModel()
+                try await Task.sleep(for: .milliseconds(500))
+                select("appointment")
+                state.showAlternatives(for: (state.translatedText as NSString).range(of: "appointment"))
+            }
+            isEngineAvailable = true
             try await panel("05_verlauf_\(scheme)") { $0.showsHistory = true }
             try await panel("07_leer_\(scheme)") { _ in }
             try await panel("08_einrichtung_\(scheme)", isSetUp: false) { _ in }
@@ -240,6 +250,13 @@ enum Snapshots {
         translationView.undoManager?.undo()
         try await Task.sleep(for: pause)
         report("Widerrufen holt das Wort zurück", state.translatedText == sentence.1)
+        try await openList()
+        try await press(36, "\r")
+        fill(state, mail)
+        try await Task.sleep(for: pause)
+        translationView.undoManager?.undo()
+        try await Task.sleep(for: pause)
+        report("Widerrufen ändert keinen neuen Text", state.translatedText == mail.1 && translationView.undoManager?.canUndo == false)
 
         try await openList()
         if let list = panel.childWindows?.first {
@@ -605,7 +622,7 @@ enum Snapshots {
 
     private struct Engine: TextTranslating, SourceWordFinding, WordReplacing, TextGenerating {
         var engine: TranslationEngine { .gemma }
-        var isAvailable: Bool { true }
+        var isAvailable: Bool { isEngineAvailable }
         func translate(_ request: TranslationRequest) async throws -> String { sentence.1 }
         func sourceWord(for replaced: String, in request: TranslationRequest, translation: String) async throws -> String { "Termin" }
         func alternatives(for selection: WordSelection, in request: TranslationRequest) async throws -> [String] {

@@ -265,6 +265,29 @@ struct EngineTests {
         #expect(state.suggestion?.replaced == "document" && state.suggestion?.preferred == "file")
     }
 
+    @Test("Widerrufen bietet das ursprüngliche Wort nicht zum Merken an")
+    func undoIsNoCorrection() async throws {
+        let state = makeState()
+        let original = "I have an appointment tomorrow. The documents are on the table over there."
+        local.result = .success(original)
+        try await run(state, "Ich habe morgen einen Termin. Die Unterlagen liegen dort auf dem Tisch.")
+        let result = try #require(state.lastResult)
+        try await swap("appointment", 0, in: state)
+        let first = state.translatedText
+        local.options = ["files"]
+        try await swap("documents", 0, in: state)
+        for earlier in [first, original] {
+            state.resultEdited(earlier)
+            await state.suggestPreference(for: result, edited: earlier)
+            #expect(state.suggestion == nil)
+        }
+        // A new correction afterwards is still offered.
+        let typed = original.replacingOccurrences(of: "documents", with: "papers")
+        state.resultEdited(typed)
+        await state.suggestPreference(for: result, edited: typed)
+        #expect(state.suggestion?.preferred == "paper")
+    }
+
     @Test("Ohne Gemma erscheint ein Hinweis, Weitertippen schließt die Liste")
     func alternativesWithoutModel() async throws {
         let state = makeState()

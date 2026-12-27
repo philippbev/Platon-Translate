@@ -225,6 +225,8 @@ final class AppState {
     private var choiceTask: Task<Void, Never>?
     /// The text when a word was last offered to be remembered. A correction elsewhere is compared with it.
     private var lastCorrectedText: String?
+    /// Earlier states of the shown result. Going back to one with ⌘Z is not a new correction.
+    private var earlierTexts: Set<String> = []
     /// The word the engine had chosen, by the one that replaced it.
     private var swappedWords: [String: String] = [:]
     private var swappedRange: NSRange?
@@ -816,6 +818,10 @@ final class AppState {
 
     func suggestPreference(for result: TranslationResult, edited: String) async {
         let language = result.request.target
+        guard edited != result.text, !earlierTexts.contains(edited) else {
+            lastCorrectedText = edited
+            return
+        }
         if let correction = CorrectionDetector.correction(from: result.text, to: edited, language: language) {
             await suggest(correction, in: result.request, translation: result.text, edited: edited,
                           range: CorrectionDetector.changedRange(from: result.text, to: edited))
@@ -840,6 +846,7 @@ final class AppState {
         suggestion = WordPreference(source: word, replaced: correction.replaced, preferred: correction.preferred,
                                     from: request.source.id, to: request.target.id)
         lastCorrectedText = edited
+        earlierTexts.insert(edited)
         swappedRange = range
     }
 
@@ -850,6 +857,7 @@ final class AppState {
 
     private func forgetCorrections() {
         lastCorrectedText = nil
+        earlierTexts = []
         swappedText = nil
         swappedWords = [:]
     }
@@ -896,6 +904,7 @@ final class AppState {
                   !Task.isCancelled, translatedText == selection.translation, !isTranslating else { return }
             swappedText = text
             translatedText = text
+            earlierTexts.formUnion([selection.translation, text])
             if lastResult != nil { saveCorrection(text) }
             let original = swappedWords.removeValue(forKey: selection.word.lowercased()) ?? selection.word
             swappedWords[option.lowercased()] = original

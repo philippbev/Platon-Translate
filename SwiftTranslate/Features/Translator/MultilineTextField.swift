@@ -104,7 +104,13 @@ struct MultilineTextField: NSViewRepresentable {
         // programmatic change (swap or history selection), even while focused.
         let isNewText = tv.string != text
         if isNewText {
-            if text == undoableText { enter(text, in: tv) } else { tv.string = text }
+            if text == undoableText {
+                enter(text, in: tv)
+            } else {
+                tv.string = text
+                // Earlier edits belong to another text; ⌘Z would bring parts of it back.
+                coordinator.undoManager.removeAllActions()
+            }
             tv.needsDisplay = true
         }
         if isNewText || coordinator.highlight != highlight || coordinator.font != font {
@@ -160,8 +166,12 @@ struct MultilineTextField: NSViewRepresentable {
         var highlight: NSRange?
         var font: NSFont?
         let popup = AlternativesPopup()
+        /// One for each column. By default both would share the window's.
+        let undoManager = UndoManager()
 
         init(_ parent: MultilineTextField) { self.parent = parent }
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
 
         func textDidChange(_ notification: Notification) {
             guard let tv = notification.object as? NSTextView else { return }
