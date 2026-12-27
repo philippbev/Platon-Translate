@@ -48,8 +48,8 @@ final class AppState {
         didSet {
             defaults.set(sourceLang.id, forKey: "sourceLang")
             if !SupportedLanguage.supportedPairs.contains(LangPair(sourceLang.id, targetLang.id)) {
-                targetLang = SupportedLanguage.validTargets(for: sourceLang).first ?? .german
-                targetLangManuallySet = false
+                let targets = SupportedLanguage.validTargets(for: sourceLang)
+                targetLang = targets.contains(chosenTarget) ? chosenTarget : targets.first ?? .german
             }
             refreshSessionConfig()
         }
@@ -57,9 +57,14 @@ final class AppState {
     var targetLang: SupportedLanguage = .german {
         didSet {
             defaults.set(targetLang.id, forKey: "targetLang")
-            targetLangManuallySet = true
+            if targetLang != .english { chosenTarget = targetLang }
             refreshSessionConfig()
         }
+    }
+    /// Last target other than English. Other languages only translate into English,
+    /// so this is what an English text goes back to afterwards.
+    private var chosenTarget: SupportedLanguage {
+        didSet { defaults.set(chosenTarget.id, forKey: "chosenTarget") }
     }
     var isTranslating = false
     /// The panel shows the history instead of the translator.
@@ -87,9 +92,6 @@ final class AppState {
     var sourceLangLocked = false {
         didSet { defaults.set(sourceLangLocked, forKey: "sourceLangLocked") }
     }
-    var targetLangManuallySet = false {
-        didSet { defaults.set(targetLangManuallySet, forKey: "targetLangManuallySet") }
-    }
 
     // MARK: Session state
     private(set) var activeSession: (any TranslationServing)?
@@ -104,7 +106,7 @@ final class AppState {
         if activeSession === session { activeSession = nil }
     }
 
-    /// Tries the local model first. Apple translates while it is loading or after an error;
+    /// Tries the local model first. Apple translates while it is loading, if its packs are there, or after an error;
     /// for Apple, the matching session is resolved at use time with a bounded wait.
     func performPendingTranslation(requestID: UUID, sessionTimeout: Duration = .seconds(2)) async {
         guard !pendingTranslationText.isEmpty, isCurrent(requestID) else { return }
@@ -113,6 +115,12 @@ final class AppState {
         }
         let request = TranslationRequest(text: pendingTranslationText, source: pendingSourceLang,
                                          target: pendingTargetLang, preferences: pendingPreferences)
+        // Apple cannot step in without its language packs, so the text waits for the model.
+        if localModel.status == .loading,
+           !(await packChecker.isInstalled(LangPair(request.source.id, request.target.id))) {
+            await localModel.waitUntilLoaded()
+            guard !Task.isCancelled, isCurrent(requestID) else { return }
+        }
         if localTranslator.isAvailable {
             do {
                 let result = try await localTranslator.translate(request)
@@ -236,8 +244,13 @@ final class AppState {
         didSet { defaults.set(textFont.rawValue, forKey: "textFont") }
     }
 
+    /// Apple's language packs are only required while Gemma is not there to translate.
+    var needsLanguagePacks: Bool {
+        !onboardingCompleted && localModel.status != .ready && localModel.status != .loading
+    }
+
     /// Language packs or the local model still need the user's attention.
-    var needsSetup: Bool { !onboardingCompleted || localModel.needsSetup }
+    var needsSetup: Bool { needsLanguagePacks || localModel.needsSetup }
 
     var onboardingCompleted = false {
         didSet { OnboardingStore(defaults: defaults).hasCompleted = onboardingCompleted }
@@ -273,8 +286,9 @@ final class AppState {
             ? storedTarget : SupportedLanguage.validTargets(for: source)[0]
         self.sourceLang = source
         self.targetLang = target
+        self.chosenTarget = storedTarget != .english ? storedTarget
+            : defaults.string(forKey: "chosenTarget").flatMap(SupportedLanguage.from) ?? .german
         self.sourceLangLocked = defaults.bool(forKey: "sourceLangLocked")
-        self.targetLangManuallySet = defaults.bool(forKey: "targetLangManuallySet")
         self.autoTranslateOnPaste = defaults.object(forKey: "autoTranslateOnPaste") == nil
             || defaults.bool(forKey: "autoTranslateOnPaste")
         self.autoTranslateWhileTyping = defaults.object(forKey: "autoTranslateWhileTyping") == nil
@@ -489,19 +503,7 @@ final class AppState {
             if !manualLanguageSwap && !sourceLangLocked {
                 if let detected = await detector.detect(text) {
                     guard !Task.isCancelled else { return }
-                    // Only apply detected lang if it's a supported source
-                    if SupportedLanguage.validTargets(for: detected).contains(targetLang) {
-                        sourceLang = detected
-                    } else if let firstValid = SupportedLanguage.validTargets(for: detected).first {
-                        sourceLang = detected
-                        if !targetLangManuallySet { targetLang = firstValid }
-                    } else {
-                        sourceLang = detected
-                    }
-                    if !targetLangManuallySet && targetLang == detected {
-                        targetLang = detected == .english ? .german : .english
-                        targetLangManuallySet = false
-                    }
+                    sourceLang = detected
                 }
             }
             guard !Task.isCancelled else { return }
@@ -691,7 +693,6 @@ final class AppState {
         // Set both atomically: assign target first (no pair-validation side effect),
         // then source (didSet checks pair validity but newTarget is already correct)
         targetLang = newTarget
-        targetLangManuallySet = false   // reset flag set by targetLang.didSet
         sourceLang = newSource
         manualLanguageSwap = true
         if !swapsTexts { retranslate() }
@@ -844,7 +845,7 @@ final class AppState {
     // MARK: - Language Pack Verification
 
     /// Called on app launch — checks core pairs only (EN↔DE).
-    /// Re-triggers onboarding if core packs are missing.
+    /// Re-triggers onboarding if core packs are missing; it is only shown without Gemma.
     func verifyLanguagePacks() async {
         let requestID = downloadRequestID
         for pair in AppState.corePairs {

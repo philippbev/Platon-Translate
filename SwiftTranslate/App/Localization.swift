@@ -15,4 +15,4 @@ extension Bundle {
 
 /// App version — single source of truth.
 /// Bundle.main.infoDictionary is unavailable in SPM debug builds.
-let appVersion = "1.1.0"
+let appVersion = "1.1.1"
