@@ -284,6 +284,10 @@ final class ModelDownloadTests {
         #expect(state.keepsPanelOpen)
         model.startDownload()
         #expect(state.needsSetup && !state.keepsPanelOpen)
+        // The language packs are next; Apple's dialog for them must not close the panel.
+        model.skipSetup()
+        #expect(state.keepsPanelOpen == state.needsLanguagePacks)
+        model.resumeSetup()
         model.cancelDownload()
         await finish(model)
         #expect(state.keepsPanelOpen)

@@ -252,8 +252,8 @@ final class AppState {
     /// Language packs or the local model still need the user's attention.
     var needsSetup: Bool { needsLanguagePacks || localModel.needsSetup }
 
-    /// An unfinished setup stays open, except while the model is downloading: that takes minutes.
-    var keepsPanelOpen: Bool { needsSetup && !localModel.download.isActive }
+    /// An unfinished setup stays open, except while it only shows the download of the model: that takes minutes.
+    var keepsPanelOpen: Bool { needsSetup && !(localModel.needsSetup && localModel.download.isActive) }
 
     var onboardingCompleted = false {
         didSet { OnboardingStore(defaults: defaults).hasCompleted = onboardingCompleted }

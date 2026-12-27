@@ -5,15 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  checksums:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          base=https://huggingface.co/lmstudio-community/gemma-4-E4B-it-MLX-4bit/resolve/ce713a0013bb7090305edfb8e3773a07ccae35c1
-          for f in config.json generation_config.json chat_template.jinja tokenizer_config.json model.safetensors.index.json; do
-            curl -fsSL -o $f $base/$f
-            echo "SUM $f $(stat -c %s $f) git=$(git hash-object --no-filters $f) sha256=$(sha256sum $f | cut -d' ' -f1)"
-          done
   interface:
     runs-on: macos-26
     steps:
