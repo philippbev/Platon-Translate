@@ -19,15 +19,15 @@ get() { defaults read "$prefs" "$1" 2>/dev/null || echo "(none)"; }
 screen=$(osascript -l JavaScript -e 'ObjC.import("AppKit"); const f=$.NSScreen.mainScreen.frame; f.size.width+" "+f.size.height')
 echo "screen $screen"
 click() { local p; p=$(python3 -c "import sys;w,h=map(float,'$screen'.split());print(f'{int(w*$2)},{int(h*$3)}')"); echo "click '$1' at $p"; cliclick "m:$p" w:300 "c:$p"; }
-folder=(0.786 0.288); update=(0.933 0.274); insettings=(0.6646 0.9077)
+folder=(0.786 0.288); update=(0.933 0.274); insettings=(0.6636 0.929)
 history_has() { defaults export "$prefs" - | python3 -c "
 import plistlib,sys
 sys.exit(0 if any(sys.argv[1].encode() in (v if isinstance(v,bytes) else str(v).encode()) for v in plistlib.loads(sys.stdin.buffer.read()).values()) else 1)" "$1"; }
 wait_loaded() { sleep 60; }
 translate() { # TEXT MARKER
   open "$app"; sleep 3; key "keystroke \"$1\""
-  for i in $(seq 60); do sleep 10; if history_has "$2"; then echo "PASS translation of '$2' after about $((i*10)) s"; return; fi; done
-  echo "FAIL no translation of '$2' after 10 min"; fails=$((fails+1)); }
+  for i in $(seq 150); do sleep 10; if history_has "$2"; then echo "PASS translation of '$2' after about $((i*10)) s"; return; fi; done
+  echo "FAIL no translation of '$2' after 25 min"; fails=$((fails+1)); }
 state() { echo "--- $1: version $(version), pid $(running)"; ps -o rss=,etime= -p "$(running)"; defaults read "$prefs" | cut -c1-200; }
 
 defaults write -g AppleLanguages '("de-DE")'
@@ -49,6 +49,8 @@ for i in $(seq 120); do [ "$(get localModelBookmark)" != '(none)' ] && break; sl
 translate "Der Zug kommt heute leider zu spaet." Zug; shot 05-translated
 quit
 defaults write "$prefs" textFont sfPro
+# This Mac has only 7 GB of memory, so the clicks happen without Gemma.
+defaults write "$prefs" localModelUnloaded -bool true
 defaults write "$prefs" autoTranslateOnPaste -bool false
 word=$(printf '[{"id":"11111111-2222-3333-4444-555555555555","source":"Termin","replaced":"appointment","preferred":"meeting","from":"de","to":"en"}]' | xxd -p | tr -d '\n')
 defaults write "$prefs" wordPreferences_v1 -data "$word"
@@ -56,14 +58,12 @@ bookmark=$(get localModelBookmark); state before
 
 echo "=== 9.0.1, Developer ID, replaced by hand"
 rm -rf "$app"; ditto "$files/2-signed-9.0.1/Platon Update Test.app" "$app"
-start 20; shot 06-signed-start; wait_loaded; open "$app"; sleep 3; shot 07-signed-panel; state signed
+start 20; shot 06-signed-start; open "$app"; sleep 3; shot 07-signed-panel; state signed
 check "font kept" "$(get textFont)" sfPro
 check "model folder kept" "$(get localModelBookmark)" "$bookmark"
 check "setting kept" "$(get autoTranslateOnPaste)" 0
 history_has Zug && echo "PASS history kept" || { echo "FAIL history lost"; fails=$((fails+1)); }
 history_has Termin && echo "PASS word kept" || { echo "FAIL word lost"; fails=$((fails+1)); }
-translate "Der Termin mit dem Team ist morgen um zehn Uhr." Team; shot 08-signed-translated
-
 echo "=== Update by a click"
 open "$app"; sleep 3; key 'keystroke "," using command down'; sleep 4; shot 09-settings
 click "Jetzt suchen" "${insettings[@]}"; sleep 10; shot 10-offered; old=$(running)
@@ -75,7 +75,11 @@ new=$(running); [ -n "$new" ] && [ "$new" != "$old" ] && echo "PASS started agai
 codesign --verify --deep --strict "$app" && codesign -dv "$app" 2>&1 | grep -E "TeamIdentifier|flags"
 check "font kept after update" "$(get textFont)" sfPro
 history_has Termin && echo "PASS word kept after update"
-wait_loaded; translate "Der Bahnhof liegt gleich hinter dem Park." Bahnhof; shot 13-updated-translated
+echo "=== Gemma in the signed app, from the folder chosen in the ad-hoc version"
+check "model folder kept after update" "$(get localModelBookmark)" "$bookmark"
+quit; defaults write "$prefs" localModelUnloaded -bool false
+start 60; translate "Der Termin mit dem Team ist morgen um zehn Uhr." Team; shot 13-updated-translated
+history_has meeting && echo "PASS own word used" || { echo "FAIL own word not used"; fails=$((fails+1)); }
 cat "$work/server.log"
 log show --last 60m --style compact --predicate 'subsystem == "com.philippbev.SwiftTranslate" OR process == "Autoupdate" OR subsystem CONTAINS "sparkle"' | tail -60 | cut -c1-300
 ls ~/Library/Logs/DiagnosticReports | grep -iE "swifttr|autoupd|updater" || echo "no crash"
