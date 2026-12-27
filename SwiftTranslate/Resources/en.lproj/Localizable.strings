@@ -123,3 +123,10 @@
 "settings.tab.words" = "Words";
 "settings.tab.model" = "Model";
 "preference.instead %@" = "Instead of “%@”";
+
+// MARK: - Alternatives for a word
+"alternatives.show" = "Suggest Alternatives";
+"alternatives.label %@" = "Alternatives for “%@”";
+"alternatives.loading" = "Looking for alternatives…";
+"alternatives.none" = "No fitting alternatives found";
+"alternatives.needsmodel" = "Alternatives need Gemma";

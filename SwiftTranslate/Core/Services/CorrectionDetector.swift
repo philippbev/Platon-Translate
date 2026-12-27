@@ -24,11 +24,24 @@ enum CorrectionDetector {
             old.removeFirst(); new.removeFirst()
         }
         guard (1...maxWords).contains(old.count), (1...maxWords).contains(new.count) else { return nil }
-        let replaced = singular(old.joined(separator: " "), language)
-        let preferred = singular(new.joined(separator: " "), language)
+        return correction(replacing: old.joined(separator: " "), with: new.joined(separator: " "), language: language)
+    }
+
+    /// The rule behind one replaced word; nil if it is too long or not a different word.
+    static func correction(replacing old: String, with new: String, language: SupportedLanguage) -> WordCorrection? {
+        guard (1...maxWords).contains(words(old).count), (1...maxWords).contains(words(new).count) else { return nil }
+        let replaced = singular(old, language), preferred = singular(new, language)
         guard replaced.caseInsensitiveCompare(preferred) != .orderedSame,
               replaced.contains(where: \.isLetter), preferred.contains(where: \.isLetter) else { return nil }
         return WordCorrection(replaced: replaced, preferred: preferred)
+    }
+
+    /// How many words lie between the first and the last difference, in the longer of both texts.
+    static func changedWordCount(from original: String, to edited: String) -> Int {
+        var old = words(original)[...], new = words(edited)[...]
+        while let a = old.first, let b = new.first, a == b { old.removeFirst(); new.removeFirst() }
+        while let a = old.last, let b = new.last, a == b { old.removeLast(); new.removeLast() }
+        return max(old.count, new.count)
     }
 
     /// Position of the changed words in the edited text.

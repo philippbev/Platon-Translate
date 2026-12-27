@@ -5,7 +5,14 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
   echo "Usage: bash .github/scripts/bundle-prototype.sh OUTPUT_DIR [MLX_METALLIB]" >&2
   exit 2
 fi
-app="$1/Platon Translate.app"
+# BETA=1 builds "Platon Translate Beta": an app of its own next to the installed one, with its own settings.
+name="Platon Translate"
+identifier=com.philippbev.SwiftTranslate.Prototype
+if [ -n "${BETA:-}" ]; then
+  name="Platon Translate Beta"
+  identifier=com.philippbev.SwiftTranslate.Beta
+fi
+app="$1/$name.app"
 # mlx-swift 0.33.1 contains MLX 0.32.5. Its Metal library must have exactly this version.
 # Compiling it needs Xcode's Metal toolchain; LM Studio ships the same library prebuilt.
 mlx_version=0.32.5
@@ -23,7 +30,8 @@ swift build -c release --build-system native
 build_dir=$(swift build -c release --build-system native --show-bin-path)
 bash .github/scripts/bundle-app.sh "$build_dir" "$app" "$metallib"
 info="$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.philippbev.SwiftTranslate.Prototype" "$info"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $identifier" "$info"
+/usr/libexec/PlistBuddy -c "Set :CFBundleName $name" -c "Set :CFBundleDisplayName $name" "$info"
 codesign --deep --force --sign - --entitlements SwiftTranslate/Support/SwiftTranslate.entitlements "$app"
 codesign --verify --deep --strict "$app"
 printf 'Prototype: %s\n' "$app"
