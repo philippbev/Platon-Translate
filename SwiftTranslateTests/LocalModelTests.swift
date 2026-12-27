@@ -767,6 +767,21 @@ struct OptionalPacksAndTargetTests {
         #expect(state.needsLanguagePacks)
     }
 
+    @Test("Ohne Sprachpakete führt das erneute Laden zurück zum Übersetzer")
+    func loadingAgainEndsTheSetup() async throws {
+        let model = makeModel()
+        let state = makeState(model: model, packs: NoPacks())
+        model.load(try modelFolder(), saveBookmark: true)
+        await model.waitUntilLoaded()
+        await state.verifyLanguagePacks()
+        state.unloadModel()
+        #expect(model.status == .unloaded && state.needsLanguagePacks)
+        model.loadAgain()
+        #expect(!state.needsSetup)
+        await model.waitUntilLoaded()
+        #expect(model.status == .ready && !state.needsSetup)
+    }
+
     @Test("Ohne Sprachpakete wartet der Text, bis Gemma geladen ist")
     func waitsForTheModelWithoutPacks() async throws {
         let gate = Gate()
