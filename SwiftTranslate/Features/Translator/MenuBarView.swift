@@ -288,7 +288,18 @@ private struct TextColumns: View {
                     label: L("a11y.result"),
                     font: font,
                     isEditable: !state.isTranslating && !state.translatedText.isEmpty,
-                    highlight: state.correctedRange
+                    highlight: state.correctedRange,
+                    undoableText: state.swappedText,
+                    alternatives: MultilineTextField.Alternatives(
+                        choice: state.wordChoice,
+                        canLoad: state.localModel.status == .unloaded,
+                        isLoading: state.localModel.status == .loading,
+                        request: { state.showAlternatives(for: $0) },
+                        move: { state.moveWordChoice(by: $0) },
+                        choose: { state.chooseAlternative($0) },
+                        dismiss: { state.dismissWordChoice() },
+                        loadModel: { state.loadModelForAlternatives() }
+                    )
                 )
                 .frame(idealHeight: height, maxHeight: .infinity)
                 .overlay(alignment: .topLeading) { if state.translatedText.isEmpty { errorText } }

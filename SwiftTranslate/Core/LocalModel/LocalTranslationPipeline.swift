@@ -98,6 +98,54 @@ struct LocalTranslationPipeline: Sendable {
         ).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
     }
 
+    func alternatives(for selection: WordSelection, in request: TranslationRequest) async throws -> [String] {
+        let source = request.source.englishName, target = request.target.englishName, word = selection.word
+        // Outside English, articles and endings are adjusted afterwards, so another gender is fine.
+        let fit = request.target == .english
+            ? "that can stand in the gap without changing any other word"
+            : "that can stand in the gap; articles and endings around it may change, so nouns of any gender are welcome"
+        let form = request.target == .english ? "grammatical form" : "part of speech and number"
+        let answer = try await generator.generate(
+            instruction: """
+            A translator wants to replace "\(word)" in the \(target) translation. List up to 5 \(target) words \
+            or phrases \(fit). Each must keep the meaning \
+            of the \(source) text and have the same \(form) as "\(word)". Never repeat "\(word)". \
+            If fewer than 5 fit, list fewer. Most natural first. One per line, only the words that fill \
+            the gap, no numbering.
+            """,
+            content: """
+            \(source): \(selection.source(in: request.text))
+            \(target): \(selection.sentence)
+            Gap: \(selection.gap)
+            """
+        )
+        return selection.options(from: answer)
+    }
+
+    /// The model only decides about the grammar; everything else stays as it is.
+    func replacing(_ selection: WordSelection, with word: String, in request: TranslationRequest) async throws -> String {
+        let plain = selection.plain(word), otherArticle = selection.withOtherArticle(word)
+        // English words change nothing around them but "a" and "an".
+        if request.target == .english && otherArticle == nil { return selection.replacingSentence(with: plain) }
+        let answer = try await generator.generate(
+            instruction: """
+            Rewrite this \(request.target.englishName) text using "\(word)" instead of "\(selection.word)". \
+            Adjust only the grammar around it. Output only the text.
+            """,
+            content: selection.sentence
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        if request.target == .english, let otherArticle {
+            if answer == plain || answer == otherArticle { return selection.replacingSentence(with: answer) }
+            let needsAn = word.first.map { "aeiou".contains($0.lowercased()) } ?? false
+            let hasAn = selection.translation[..<selection.range.lowerBound].lowercased().hasSuffix("an ")
+            return selection.replacingSentence(with: needsAn == hasAn ? plain : otherArticle)
+        }
+        let isSmallChange = !answer.contains(where: \.isNewline) && PreferenceMatcher.contains(word, in: answer)
+            && CorrectionDetector.changedWordCount(from: selection.sentence, to: answer)
+                <= max(selection.word.split(separator: " ").count, word.split(separator: " ").count) + 3
+        return selection.replacingSentence(with: isSmallChange ? answer : plain)
+    }
+
     /// The source lines that contain the preference word, to keep the context check short.
     private static func matchingSource(_ preference: WordPreference, in text: String) -> String {
         let lines = text.split(separator: "\n").map(String.init)

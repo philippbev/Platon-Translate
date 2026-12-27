@@ -14,7 +14,7 @@ struct ModelMemory {
 /// Owns the local model: remembers its folder, loads it at launch and keeps it until the user unloads it.
 @Observable
 @MainActor
-final class LocalModelController: TextTranslating, SourceWordFinding {
+final class LocalModelController: TextTranslating, SourceWordFinding, WordReplacing {
     enum Status: Equatable {
         case notConfigured, loading, ready, unloaded, failed
     }
@@ -218,6 +218,16 @@ final class LocalModelController: TextTranslating, SourceWordFinding {
     func sourceWord(for replaced: String, in request: TranslationRequest, translation: String) async throws -> String {
         guard let pipeline else { throw LocalTranslationError.notLoaded }
         return try await pipeline.sourceWord(for: replaced, in: request, translation: translation)
+    }
+
+    func alternatives(for selection: WordSelection, in request: TranslationRequest) async throws -> [String] {
+        guard let pipeline else { throw LocalTranslationError.notLoaded }
+        return try await pipeline.alternatives(for: selection, in: request)
+    }
+
+    func replacing(_ selection: WordSelection, with word: String, in request: TranslationRequest) async throws -> String {
+        guard let pipeline else { throw LocalTranslationError.notLoaded }
+        return try await pipeline.replacing(selection, with: word, in: request)
     }
 
     /// The prompt format is specific to Gemma 4, so other models are rejected.

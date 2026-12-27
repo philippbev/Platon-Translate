@@ -163,6 +163,13 @@
 "update.retry" = "Try Again";
 "menu.update %@" = "Update to Version %@";
 
+// MARK: - Alternatives for a word
+"alternatives.show" = "Suggest Alternatives";
+"alternatives.label %@" = "Alternatives for “%@”";
+"alternatives.loading" = "Looking for alternatives…";
+"alternatives.none" = "No fitting alternatives found";
+"alternatives.needsmodel" = "Alternatives need Gemma";
+
 // MARK: - Model unloaded, no language packs
 "unloaded.title" = "Gemma is unloaded";
 "unloaded.subtitle" = "Load Gemma to keep translating.";

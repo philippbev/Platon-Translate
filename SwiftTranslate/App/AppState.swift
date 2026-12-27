@@ -34,6 +34,19 @@ struct TranslationResult {
     let engine: TranslationEngine
 }
 
+/// The list below a word of the result.
+struct WordChoice: Equatable {
+    enum State: Equatable {
+        case loading, unavailable
+        /// Empty if the model found nothing.
+        case options([String])
+    }
+    let selection: WordSelection
+    var state: State
+    var index = 0
+    var options: [String] { if case .options(let options) = state { options } else { [] } }
+}
+
 // MARK: - AppState
 
 @available(macOS 26.0, *)
@@ -89,6 +102,10 @@ final class AppState {
     private(set) var lastResult: TranslationResult?
     /// Offered below the result after the user corrected a word. Never saved without confirmation.
     var suggestion: WordPreference?
+    /// The open list of alternatives for a word of the result.
+    private(set) var wordChoice: WordChoice?
+    /// The result after a word was chosen from the list; the text view makes this change undoable.
+    private(set) var swappedText: String?
     var manualLanguageSwap = false
     var sourceLangLocked = false {
         didSet { defaults.set(sourceLangLocked, forKey: "sourceLangLocked") }
@@ -192,6 +209,7 @@ final class AppState {
     let localModel: LocalModelController
     private let localTranslator: any TextTranslating
     private let sourceWordFinder: any SourceWordFinding
+    private let wordReplacer: any WordReplacing
     private let packChecker: any LanguagePackChecking
     private static let correctionDebounceMs: Int = 900
     private static let autoTranslateDebounceMs: Int = 500
@@ -205,6 +223,14 @@ final class AppState {
     private var copiedHideTask: Task<Void, Never>?
     private var correctionTask: Task<Void, Never>?
     private var clipboardTask: Task<Void, Never>?
+    private var choiceTask: Task<Void, Never>?
+    /// The text when a word was last offered to be remembered. A correction elsewhere is compared with it.
+    private var lastCorrectedText: String?
+    /// Earlier states of the shown result. Going back to one with ⌘Z is not a new correction.
+    private var earlierTexts: Set<String> = []
+    /// The word the engine had chosen, by the one that replaced it.
+    private var swappedWords: [String: String] = [:]
+    private var swappedRange: NSRange?
     private var commitTask: Task<Void, Never>?
     /// The source text the shown result belongs to; nil if the result is missing or outdated.
     private var resultSource: String?
@@ -266,7 +292,7 @@ final class AppState {
     init(detector: any LanguageDetecting = LanguageDetector(),
          history: (any HistoryStoring)? = nil,
          packChecker: (any LanguagePackChecking)? = nil,
-         localTranslator: (any TextTranslating & SourceWordFinding)? = nil,
+         localTranslator: (any TextTranslating & SourceWordFinding & WordReplacing)? = nil,
          localModel: LocalModelController? = nil,
          defaults: UserDefaults = .standard,
          pasteboard: NSPasteboard = .general) {
@@ -276,6 +302,7 @@ final class AppState {
         self.localModel = localModel
         self.localTranslator = localTranslator ?? localModel
         self.sourceWordFinder = localTranslator ?? localModel
+        self.wordReplacer = localTranslator ?? localModel
         self.preferences = PreferenceStore(defaults: defaults)
         self.detector = detector
         self.history = history ?? HistoryStore(defaults: defaults)
@@ -577,6 +604,7 @@ final class AppState {
         guard localModel.status == .ready else { return }
         let wasTranslating = isTranslating, automatic = !commitsImmediately
         correctionTask?.cancel()
+        dismissWordChoice()
         if wasTranslating { cancelTranslation() }
         localModel.unload()
         if wasTranslating { translate(automatic: automatic) }
@@ -592,6 +620,7 @@ final class AppState {
 
     private func show(_ result: String, for request: TranslationRequest, engine: TranslationEngine) {
         lastResult = TranslationResult(request: request, text: result, engine: engine)
+        forgetCorrections()
         translatedText = result
         resultSource = request.text
         isTranslating = false
@@ -627,6 +656,8 @@ final class AppState {
 
     /// Closing the panel means the input is finished.
     func panelClosed() {
+        // A word that was just chosen is still put in.
+        if wordChoice != nil { dismissWordChoice() }
         if isTranslating { commitsImmediately = true } else { commitResult(afterPause: true) }
     }
 
@@ -696,6 +727,7 @@ final class AppState {
         if swapsTexts {
             Swift.swap(&sourceText, &translatedText)
             lastResult = nil
+            forgetCorrections()
             resultSource = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let newSource = targetLang
@@ -739,6 +771,7 @@ final class AppState {
         commitResult()
         lastResult = nil
         dismissSuggestion()
+        forgetCorrections()
         errorMessage = nil
         sourceLang = entry.from
         targetLang = entry.to
@@ -774,13 +807,7 @@ final class AppState {
         translatedText = text
         dismissSuggestion()
         guard let lastResult, !isTranslating else { return }
-        if !isCommitted { scheduleCommit() }
-        clipboardTask = Task {
-            try? await Task.sleep(for: .milliseconds(AppState.clipboardDebounceMs))
-            guard !Task.isCancelled else { return }
-            copyCorrection(text)
-            recordCorrection(text)
-        }
+        saveCorrection(text)
         correctionTask = Task {
             try? await Task.sleep(for: .milliseconds(AppState.correctionDebounceMs))
             guard !Task.isCancelled else { return }
@@ -788,26 +815,127 @@ final class AppState {
         }
     }
 
+    /// Carries a changed result over to the clipboard and the history.
+    private func saveCorrection(_ text: String) {
+        if !isCommitted { scheduleCommit() }
+        clipboardTask = Task {
+            try? await Task.sleep(for: .milliseconds(AppState.clipboardDebounceMs))
+            guard !Task.isCancelled else { return }
+            copyCorrection(text)
+            recordCorrection(text)
+        }
+    }
+
     func suggestPreference(for result: TranslationResult, edited: String) async {
-        guard let correction = CorrectionDetector.correction(
-            from: result.text, to: edited, language: result.request.target) else { return }
+        let language = result.request.target
+        guard edited != result.text, !earlierTexts.contains(edited) else {
+            lastCorrectedText = edited
+            return
+        }
+        if let correction = CorrectionDetector.correction(from: result.text, to: edited, language: language) {
+            await suggest(correction, in: result.request, translation: result.text, edited: edited,
+                          range: CorrectionDetector.changedRange(from: result.text, to: edited))
+        } else if let lastCorrectedText,
+                  let correction = CorrectionDetector.correction(from: lastCorrectedText, to: edited, language: language) {
+            await suggest(correction, in: result.request, translation: lastCorrectedText, edited: edited,
+                          range: CorrectionDetector.changedRange(from: lastCorrectedText, to: edited))
+        }
+    }
+
+    private func suggest(_ correction: WordCorrection, in request: TranslationRequest, translation: String,
+                         edited: String, range: NSRange?) async {
         // If the model is unavailable or names a word that is not in the text, the user fills it in.
         var word = ""
         if localTranslator.isAvailable,
            let found = try? await sourceWordFinder.sourceWord(
-            for: correction.replaced, in: result.request, translation: result.text),
-           found.count <= 60, PreferenceMatcher.matches(found, in: result.request.text) {
+            for: correction.replaced, in: request, translation: translation),
+           found.count <= 60, PreferenceMatcher.matches(found, in: request.text) {
             word = found
         }
         guard !Task.isCancelled, translatedText == edited else { return }
         suggestion = WordPreference(source: word, replaced: correction.replaced, preferred: correction.preferred,
-                                    from: result.request.source.id, to: result.request.target.id)
+                                    from: request.source.id, to: request.target.id)
+        lastCorrectedText = edited
+        earlierTexts.insert(edited)
+        swappedRange = range
     }
 
     /// The corrected words in the result, marked while the suggestion is offered.
     var correctedRange: NSRange? {
-        guard suggestion != nil, let lastResult else { return nil }
-        return CorrectionDetector.changedRange(from: lastResult.text, to: translatedText)
+        suggestion == nil ? nil : swappedRange
+    }
+
+    private func forgetCorrections() {
+        lastCorrectedText = nil
+        earlierTexts = []
+        swappedText = nil
+        swappedWords = [:]
+    }
+
+    // MARK: - Alternatives
+
+    /// Opens the list of alternatives for the selected word. Without Gemma, the list says so.
+    func showAlternatives(for selected: NSRange) {
+        dismissWordChoice()
+        guard !isTranslating, !showsHistory, let request = shownRequest,
+              let selection = WordSelection(selected, in: translatedText) else { return }
+        guard localTranslator.isAvailable else {
+            wordChoice = WordChoice(selection: selection, state: .unavailable)
+            return
+        }
+        wordChoice = WordChoice(selection: selection, state: .loading)
+        choiceTask = Task {
+            let options = (try? await wordReplacer.alternatives(for: selection, in: request)) ?? []
+            guard !Task.isCancelled, wordChoice?.selection == selection else { return }
+            wordChoice?.state = .options(options)
+        }
+    }
+
+    /// What the shown result is a translation of, also for one from the history.
+    private var shownRequest: TranslationRequest? {
+        if let lastResult { return lastResult.request }
+        guard let resultSource, !resultSource.isEmpty else { return nil }
+        return TranslationRequest(text: resultSource, source: sourceLang, target: targetLang)
+    }
+
+    func moveWordChoice(by offset: Int) {
+        guard let choice = wordChoice, !choice.options.isEmpty else { return }
+        wordChoice?.index = (choice.index + offset + choice.options.count) % choice.options.count
+    }
+
+    /// Puts the alternative into the result and offers to remember it.
+    func chooseAlternative(_ index: Int? = nil) {
+        guard let choice = wordChoice, let request = shownRequest,
+              choice.options.indices.contains(index ?? choice.index) else { return }
+        let selection = choice.selection, option = choice.options[index ?? choice.index]
+        dismissSuggestion()
+        choiceTask = Task {
+            guard let text = try? await wordReplacer.replacing(selection, with: option, in: request),
+                  !Task.isCancelled, translatedText == selection.translation, !isTranslating else { return }
+            swappedText = text
+            translatedText = text
+            earlierTexts.formUnion([selection.translation, text])
+            if lastResult != nil { saveCorrection(text) }
+            let original = swappedWords.removeValue(forKey: selection.word.lowercased()) ?? selection.word
+            swappedWords[option.lowercased()] = original
+            let range = CorrectionDetector.changedRange(from: selection.translation, to: text)
+            guard let correction = CorrectionDetector.correction(
+                replacing: original, with: option, language: request.target) else { return }
+            correctionTask = Task {
+                await suggest(correction, in: request, translation: lastResult?.text ?? selection.translation,
+                              edited: text, range: range)
+            }
+        }
+    }
+
+    func loadModelForAlternatives() {
+        dismissWordChoice()
+        localModel.loadAgain()
+    }
+
+    func dismissWordChoice() {
+        choiceTask?.cancel()
+        if wordChoice != nil { wordChoice = nil }
     }
 
     func confirmSuggestion() {
@@ -836,6 +964,7 @@ final class AppState {
     func dismissSuggestion() {
         clipboardTask?.cancel()
         correctionTask?.cancel()
+        dismissWordChoice()
         suggestion = nil
     }
 

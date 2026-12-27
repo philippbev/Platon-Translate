@@ -37,3 +37,11 @@ struct AppleTranslator: TextTranslating {
 protocol SourceWordFinding {
     func sourceWord(for replaced: String, in request: TranslationRequest, translation: String) async throws -> String
 }
+
+/// Offers other words for one in a translation and puts the chosen one in. Only the local model can do this.
+@MainActor
+protocol WordReplacing {
+    func alternatives(for selection: WordSelection, in request: TranslationRequest) async throws -> [String]
+    /// The whole translation with the chosen word in place of the selected one.
+    func replacing(_ selection: WordSelection, with word: String, in request: TranslationRequest) async throws -> String
+}

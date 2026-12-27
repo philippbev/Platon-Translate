@@ -29,6 +29,12 @@ It asks when you swap a word or a short phrase of up to three words. If you rewr
 
 From then on, Platon Translate uses your word when the sentence is about work, and leaves the dentist alone. Your words are listed in the settings under **Words**, where you can change or delete them. All of this needs Gemma, because Apple's translation can't be taught.
 
+## When a word doesn't feel right
+
+Double-click it in the translation. Below it, Gemma lists up to five other words that could stand there. Pick one with the mouse, or with the arrow keys and Return, and "an appointment" becomes "a meeting". The rest of the sentence stays as it is, and `⌘Z` takes the change back. To keep typing instead, just type.
+
+Not every suggestion is a good one, so the choice is always yours. It works best into English.
+
 ## What else it does
 
 It translates between English and German, French, Spanish, Italian, Portuguese, Dutch, Japanese and Chinese, and recognizes the language you type in. If you like, the result goes straight to the clipboard. The last 50 translations are kept in a history, in case you need one again.
