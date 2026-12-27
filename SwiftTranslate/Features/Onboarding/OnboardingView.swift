@@ -105,6 +105,10 @@ struct OnboardingView: View {
             }
             .foregroundStyle(.theme(Theme.inkMuted))
         } actions: {
+            if state.localModel.status == .unloaded && !state.isDownloading {
+                Button(L("model.load")) { state.localModel.loadAgain() }
+                    .quietButton()
+            }
             Button(downloadTitle) { Task { await state.startDownload() } }
                 .prominentButton()
                 .keyboardShortcut(.defaultAction)
