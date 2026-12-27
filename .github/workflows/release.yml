@@ -44,7 +44,7 @@ jobs:
 
           The app is not notarized by Apple, so macOS blocks the first start. Allow it under **System Settings → Privacy & Security → Open Anyway**.
 
-          For Gemma, also download the model \`lmstudio-community/gemma-4-E4B-it-MLX-4bit\` in [LM Studio](https://lmstudio.ai) and choose its folder at the first start.
+          The app downloads Gemma at the first start (6.9 GB). If you already have \`gemma-4-E4B-it-MLX-4bit\` in [LM Studio](https://lmstudio.ai), choose its folder instead.
 
           ### Requirements
           macOS 26 or later and a Mac with Apple silicon.

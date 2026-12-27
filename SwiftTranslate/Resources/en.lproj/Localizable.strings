@@ -86,12 +86,33 @@
 "engine.apple.unloaded.help" = "Gemma is unloaded. Load it in the settings or by right-clicking the menu bar icon.";
 "model.status.failed" = "Gemma could not be loaded, Apple translates";
 "model.choose" = "Choose Model…";
-"model.choose.message" = "Choose the “gemma-4-E4B-it-MLX-4bit” folder from LM Studio.";
+"model.choose.message" = "Choose the “gemma-4-E4B-it-MLX-4bit” folder, for example from LM Studio.";
 "model.choose.confirm" = "Use";
 "model.setup.title" = "Set Up Gemma";
-"model.setup.subtitle" = "Choose the LM Studio model folder once. Gemma then translates right on this Mac.";
-"model.setup.failed" = "The model could not be loaded. Choose the “gemma-4-E4B-it-MLX-4bit” folder again.";
-"model.setup.later" = "Later, use Apple for now";
+"model.setup.subtitle" = "Gemma translates right on this Mac and learns your words.";
+"model.setup.failed" = "The model could not be loaded. Download it or choose the “gemma-4-E4B-it-MLX-4bit” folder.";
+"model.setup.later" = "Later";
+"model.setup.memory" = "Needs about 5 GB of memory while translating";
+"model.setup.lmstudio" = "Already in LM Studio? Then choose its folder.";
+"model.setup.meanwhile" = "Use Apple Meanwhile";
+"model.setup.open" = "Set Up Gemma…";
+"model.choose.folder" = "Choose Folder…";
+"model.status.downloading" = "Downloading Gemma";
+"model.download.title" = "Download Gemma";
+"model.download.hint %@" = "%@ from Hugging Face, once";
+"model.download.progress %@ %@" = "%1$@ of %2$@";
+"model.download.checking" = "Checking the download…";
+"model.download.background" = "You can close this window, the download continues.";
+"model.download.cancel" = "Cancel";
+"model.download.failed.connection" = "The connection was lost. The next attempt continues from there.";
+"model.download.failed.damaged" = "One file arrived damaged. The next attempt only downloads that one again.";
+"model.download.failed.space %@" = "Not enough disk space. %@ must be free.";
+"model.download.failed.other" = "The download could not be saved.";
+"model.storage" = "Downloaded model";
+"model.delete" = "Delete…";
+"model.delete.title" = "Delete the downloaded model?";
+"model.delete.confirm" = "Delete";
+"model.delete.message" = "LM Studio folders are not touched. You can download Gemma again at any time.";
 "engine.apple.help" = "Translated by Apple Translation, without word preferences";
 
 // MARK: - Word Preferences

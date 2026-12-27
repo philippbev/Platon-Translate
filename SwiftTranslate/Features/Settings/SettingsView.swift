@@ -215,6 +215,8 @@ private struct ModelSettings: View {
 @available(macOS 26.0, *)
 private struct LocalModelSection: View {
     @Environment(AppState.self) private var state
+    @State private var asksForDeletion = false
+    private var model: LocalModelController { state.localModel }
 
     var body: some View {
         LabeledContent {
@@ -238,6 +240,51 @@ private struct LocalModelSection: View {
             }
         case .notConfigured, .failed:
             EmptyView()
+        }
+        if model.download.isInstalled { storageRow } else { downloadRow }
+    }
+
+    @ViewBuilder
+    private var downloadRow: some View {
+        if model.download.isActive {
+            LabeledContent {
+                Button(L("model.download.cancel")) { model.cancelDownload() }
+            } label: {
+                ModelDownloadProgress(download: model.download)
+            }
+        } else if case .failed(let failure) = model.download.status {
+            LabeledContent {
+                Button(L("model.download.cancel")) { model.cancelDownload() }
+                Button(L("download.retry")) { model.startDownload() }
+            } label: {
+                Text(failure.message).foregroundStyle(.theme(Theme.danger))
+            }
+        } else if model.status == .notConfigured || model.status == .failed {
+            LabeledContent {
+                Button(L("download.start")) { model.startDownload() }
+            } label: {
+                Text(L("model.download.title"))
+                Text(String(format: L("model.download.hint %@"), model.download.package.sizeText))
+                    .foregroundStyle(.theme(Theme.inkMuted))
+            }
+        }
+    }
+
+    private var storageRow: some View {
+        LabeledContent {
+            Text(model.download.package.sizeText).monospacedDigit().foregroundStyle(.theme(Theme.inkMuted))
+            if !model.usesDownload || model.status == .failed {
+                Button(L("model.choose.confirm")) { model.loadDownload() }
+                    .disabled(model.status == .loading)
+            }
+            Button(L("model.delete")) { asksForDeletion = true }
+        } label: {
+            Text(L("model.storage"))
+        }
+        .confirmationDialog(L("model.delete.title"), isPresented: $asksForDeletion) {
+            Button(L("model.delete.confirm"), role: .destructive) { state.deleteDownloadedModel() }
+        } message: {
+            Text(L("model.delete.message"))
         }
     }
 }
