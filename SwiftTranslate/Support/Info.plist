@@ -33,6 +33,8 @@
     <string>Copyright © 2024 Philipp Bev. All rights reserved.</string>
     <key>SUFeedURL</key>
     <string>https://github.com/philippbev/Platon-Translate/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>+eSK/bL5+qGoah0JeiJlDdXmE2H8spkuBggrdRtfbMk=</string>
     <key>SUEnableAutomaticChecks</key>
     <true/>
     <key>SUVerifyUpdateBeforeExtraction</key>

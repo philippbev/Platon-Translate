@@ -2,6 +2,11 @@ name: Build & Release
 
 on:
   workflow_dispatch:  # Manual trigger only — requires macOS 26 SDK (Xcode 26)
+    inputs:
+      publish:
+        description: Publish a release. Without it, the signed and notarized package is only kept for testing.
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -49,9 +54,21 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
+      - name: Keep the package for testing
+        if: ${{ !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Platon-Translate-signed-test
+          path: |
+            .build/release-package/*.dmg
+            .build/release-package/SHA256.txt
+            .build/release-package/appcast.xml
+          retention-days: 7
+
       # The version comes from Info.plist. An existing release is never replaced, because the
       # Homebrew cask contains the checksum of its DMG.
       - name: Create release
+        if: ${{ inputs.publish }}
         run: |
           version=$(plutil -extract CFBundleShortVersionString raw SwiftTranslate/Support/Info.plist)
           cat > notes.md <<NOTES
