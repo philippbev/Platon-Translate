@@ -40,7 +40,12 @@ jobs:
           defaults read "$prefs"; shot 5-loaded
           ps -o rss,command -p "$(pgrep -x SwiftTranslate)" || true
           script 'tell application "System Events" to keystroke "Der Zug kommt heute leider zu spaet."'
-          sleep 40; shot 6-translated
+          for i in $(seq 90); do sleep 10; plutil -convert xml1 -o /tmp/p.xml "$prefs.plist" || true; python3 -c "
+          import plistlib
+          for k,v in plistlib.load(open('/tmp/p.xml','rb')).items():
+              if b'Zug' in (v if isinstance(v,bytes) else str(v).encode()): print('HISTORY',$i*10,'s',v); raise SystemExit(0)
+          raise SystemExit(1)" && break; done
+          sysctl vm.swapusage; shot 6-translated
           script 'tell application "System Events" to keystroke "," using command down'
           sleep 4; shot 7-settings
           log show --last 90m --predicate 'subsystem == "com.philippbev.SwiftTranslate"' --style compact | tail -30
