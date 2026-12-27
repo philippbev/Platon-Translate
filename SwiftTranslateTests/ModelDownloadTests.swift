@@ -11,7 +11,7 @@ private final class ServerStub: URLProtocol {
         var breaksOnceAfter: [String: Int] = [:]
         var statusCode: Int?
         var ignoresRange = false
-        /// Sends the first part and then nothing more.
+        /// Sends the first part of the weights and then nothing more.
         var hangs = false
         var requests: [(name: String, range: String?)] = []
     }
@@ -35,12 +35,13 @@ private final class ServerStub: URLProtocol {
         }
         let start = behavior.ignoresRange ? 0 : range.flatMap { Int($0.dropFirst(6).dropLast()) } ?? 0
         let status = behavior.statusCode ?? (start > 0 ? 206 : 200)
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!,
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                                               headerFields: ["Content-Type": "application/octet-stream"])!,
                             cacheStoragePolicy: .notAllowed)
         guard status < 300, let data = behavior.files[name] else { return client!.urlProtocolDidFinishLoading(self) }
         let rest = data.dropFirst(start)
-        if behavior.hangs {
-            client?.urlProtocol(self, didLoad: Data(rest.prefix(10)))
+        if behavior.hangs, name == "weights" {
+            client?.urlProtocol(self, didLoad: Data(rest.prefix(40_000)))
         } else if let cut {
             client?.urlProtocol(self, didLoad: Data(rest.prefix(cut)))
             // Without the pause, the loading system drops the data that came right before the error.
@@ -101,7 +102,7 @@ final class ModelDownloadTests {
     /// Waits until the hanging server has delivered something.
     private func waitForData() async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while ((try? Data(contentsOf: partial.appending(path: "config.json")))?.count ?? 0) == 0 {
+        while ((try? Data(contentsOf: partial.appending(path: "weights")))?.count ?? 0) == 0 {
             try #require(ContinuousClock.now < deadline)
             try await Task.sleep(for: .milliseconds(10))
         }
