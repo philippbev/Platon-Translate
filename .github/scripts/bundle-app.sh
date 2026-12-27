@@ -44,4 +44,6 @@ if printenv SWIFTTRANSLATE_BUILD_NUMBER >/dev/null; then
   fi
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $SWIFTTRANSLATE_BUILD_NUMBER" "$output_app/Contents/Info.plist"
 fi
+# Some packages ship read-only files, and Sparkle cannot clear the quarantine flag of those.
+chmod -R u+w "$output_app"
 printf 'App bundle: %s\n' "$output_app"
