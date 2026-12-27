@@ -12,7 +12,9 @@ struct MenuBarView: View {
             Group {
                 if state.localModel.needsSetup {
                     ModelSetupView()
-                } else if state.onboardingCompleted {
+                } else if state.needsLanguagePacks {
+                    OnboardingView()
+                } else {
                     TranslatorView()
                         .translationTask(state.sessionConfig) { @MainActor session in
                             state.sessionReady(session)
@@ -24,8 +26,6 @@ struct MenuBarView: View {
                         .task(id: state.translationRequestID) { @MainActor in
                             await state.performPendingTranslation(requestID: state.translationRequestID)
                         }
-                } else {
-                    OnboardingView()
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)

@@ -865,3 +865,142 @@ struct LimitTests {
         #expect(state.history.entries.isEmpty)
     }
 }
+
+@MainActor
+@Suite("Gemma without language packs and the chosen target language")
+struct OptionalPacksAndTargetTests {
+    /// German for texts that start with "Hallo", English otherwise.
+    private struct Detection: LanguageDetecting {
+        func detect(_ text: String) async -> SupportedLanguage? { text.hasPrefix("Hallo") ? .german : .english }
+    }
+    private struct NoPacks: LanguagePackChecking {
+        func isInstalled(_ pair: LangPair) async -> Bool { false }
+    }
+    private struct Generator: TextGenerating {
+        func generate(instruction: String, content: String) async throws -> String { "gemma" }
+    }
+    /// Holds the loading of the model until the test opens it.
+    @MainActor
+    private final class Gate {
+        var isOpen = false
+        func wait() async { while !isOpen { await Task.yield() } }
+    }
+
+    let preferences = TestDefaults()
+    let pasteboard = NSPasteboard.withUniqueName()
+
+    private func modelFolder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try Data("{\"model_type\":\"gemma4\"}".utf8).write(to: url.appending(path: "config.json"))
+        return url
+    }
+
+    private func makeModel(gate: Gate? = nil, fails: Bool = false) -> LocalModelController {
+        LocalModelController(defaults: preferences.store, memory: ModelMemory(used: { 0 }, release: {})) { _ in
+            await gate?.wait()
+            if fails { throw StubError.failed }
+            return Generator()
+        }
+    }
+
+    private func makeState(model: LocalModelController? = nil, packs: (any LanguagePackChecking)? = nil) -> AppState {
+        AppState(detector: Detection(), packChecker: packs ?? InstalledPacks(), localModel: model ?? makeModel(),
+                 defaults: preferences.store, pasteboard: pasteboard)
+    }
+
+    private func start(_ text: String, in state: AppState) async throws {
+        state.sourceText = text
+        state.translate()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while state.pendingTranslationText != text && ContinuousClock.now < deadline { await Task.yield() }
+        try #require(state.pendingTranslationText == text)
+    }
+
+    @Test("Mit Gemma sind Apples Sprachpakete keine Voraussetzung, ohne Gemma schon")
+    func packsAreOptionalWithGemma() async throws {
+        let model = makeModel()
+        let state = makeState(model: model, packs: NoPacks())
+        state.localModel.skipSetup()
+        await state.verifyLanguagePacks()
+        #expect(state.needsLanguagePacks && state.needsSetup)
+
+        model.load(try modelFolder(), saveBookmark: false)
+        #expect(model.status == .loading && !state.needsSetup)
+        await model.waitUntilLoaded()
+        await state.verifyLanguagePacks()
+        #expect(model.status == .ready && !state.needsSetup)
+
+        model.unload()
+        #expect(state.needsLanguagePacks)
+    }
+
+    @Test("Ohne Sprachpakete wartet der Text, bis Gemma geladen ist")
+    func waitsForTheModelWithoutPacks() async throws {
+        let gate = Gate()
+        let model = makeModel(gate: gate)
+        let state = makeState(model: model, packs: NoPacks())
+        model.load(try modelFolder(), saveBookmark: false)
+        try await start("Hallo", in: state)
+        let running = Task {
+            await state.performPendingTranslation(requestID: state.translationRequestID, sessionTimeout: .zero)
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(state.isTranslating && state.errorMessage == nil)
+        gate.isOpen = true
+        await running.value
+        #expect(state.translatedText == "gemma" && state.lastResult?.engine == .gemma)
+    }
+
+    @Test("Mit Sprachpaketen übersetzt Apple, während Gemma lädt")
+    func appleTranslatesWhileLoading() async throws {
+        let gate = Gate()
+        let model = makeModel(gate: gate)
+        let state = makeState(model: model)
+        model.load(try modelFolder(), saveBookmark: false)
+        try await start("Hallo", in: state)
+        state.sessionReady(AppleStub())
+        await state.performPendingTranslation(requestID: state.translationRequestID)
+        #expect(model.status == .loading)
+        #expect(state.translatedText == "apple")
+        gate.isOpen = true
+        await model.waitUntilLoaded()
+    }
+
+    @Test("Scheitert das Laden ohne Sprachpakete, endet die Übersetzung mit einer Meldung")
+    func failedLoadingEndsTheWait() async throws {
+        let model = makeModel(fails: true)
+        let state = makeState(model: model, packs: NoPacks())
+        model.load(try modelFolder(), saveBookmark: false)
+        try await start("Hallo", in: state)
+        await state.performPendingTranslation(requestID: state.translationRequestID, sessionTimeout: .zero)
+        #expect(!state.isTranslating && state.errorMessage != nil)
+        #expect(state.needsSetup)
+    }
+
+    @Test("Gewählte Zielsprache gilt nach einem deutschen Text wieder, auch nach dem Neustart")
+    func chosenTargetReturns() async throws {
+        let state = makeState()
+        try await start("Good morning", in: state)
+        state.selectTarget(.french)
+        try await start("Hallo", in: state)
+        #expect(state.sourceLang == .german && state.targetLang == .english)
+        try await start("Good evening", in: state)
+        #expect(state.sourceLang == .english && state.targetLang == .french)
+
+        try await start("Hallo zusammen", in: state)
+        let restarted = makeState()
+        #expect(restarted.targetLang == .english)
+        try await start("Good night", in: restarted)
+        #expect(restarted.targetLang == .french)
+    }
+
+    @Test("Ohne eigene Wahl werden englische Texte ins Deutsche übersetzt")
+    func germanIsTheDefault() async throws {
+        let state = makeState()
+        try await start("Hallo", in: state)
+        #expect(state.targetLang == .english)
+        try await start("Good morning", in: state)
+        #expect(state.sourceLang == .english && state.targetLang == .german)
+    }
+}
