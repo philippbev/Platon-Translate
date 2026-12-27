@@ -13,6 +13,5 @@ extension Bundle {
         .flatMap(Bundle.init(url:)) ?? .module
 }
 
-/// App version — single source of truth.
-/// Bundle.main.infoDictionary is unavailable in SPM debug builds.
-let appVersion = "1.1.1"
+/// The version from Info.plist, which only a bundled app has. Updates compare the same value.
+let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
