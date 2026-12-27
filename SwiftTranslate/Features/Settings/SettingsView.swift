@@ -88,7 +88,10 @@ private struct GeneralSettings: View {
                 @Bindable var updater = state.updater
                 Toggle(L("settings.updates.automatic"), isOn: $updater.checksAutomatically)
                 LabeledContent("Version \(appVersion)") {
-                    Text(updater.statusText).foregroundStyle(.theme(Theme.inkMuted))
+                    // An empty text would still take up room and move the row off center.
+                    if !updater.statusText.isEmpty {
+                        Text(updater.statusText).foregroundStyle(.theme(Theme.inkMuted))
+                    }
                     if updater.isWorthMentioning {
                         UpdateButton()
                     } else {
