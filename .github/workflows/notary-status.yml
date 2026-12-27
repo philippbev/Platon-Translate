@@ -1,0 +1,18 @@
+# Temporary: shows how far Apple's notarization is. Not meant for main.
+name: Notarization status
+on:
+  push:
+    branches: [claude/notary-status]
+permissions: {}
+jobs:
+  status:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - run: |
+          printf '%s' "$KEY" > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool history --key "$RUNNER_TEMP/notary.p8" --key-id "$KEY_ID" --issuer "$ISSUER"
+        env:
+          KEY: ${{ secrets.NOTARY_KEY_P8 }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
