@@ -32,6 +32,11 @@ version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.pli
 dmg="$output_dir/Platon-Translate-$version.dmg"
 ln -s /Applications "$output_dir/staging/Applications"
 hdiutil create -volname "Platon Translate" -srcfolder "$output_dir/staging" -format UDZO "$dmg"
-hdiutil verify "$dmg"
+# Right after creating it, the system can still hold the image ("Resource temporarily unavailable").
+for attempt in 1 2 3 4 5; do
+  if hdiutil verify "$dmg"; then break; fi
+  if [ "$attempt" -eq 5 ]; then echo "The disk image could not be verified." >&2; exit 1; fi
+  sleep 3
+done
 (cd "$output_dir" && shasum -a 256 "$(basename "$dmg")" > SHA256.txt)
 printf 'Install candidate: %s\n' "$dmg"
