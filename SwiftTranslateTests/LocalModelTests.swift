@@ -14,7 +14,7 @@ private struct InstalledPacks: LanguagePackChecking {
 private enum StubError: Error { case failed }
 
 @MainActor
-private final class StubLocal: TextTranslating, SourceWordFinding {
+private final class StubLocal: TextTranslating, SourceWordFinding, WordReplacing {
     let engine = TranslationEngine.gemma
     var isAvailable = true
     var result: Result<String, Error> = .success("local")
@@ -32,6 +32,13 @@ private final class StubLocal: TextTranslating, SourceWordFinding {
     }
 
     func sourceWord(for replaced: String, in request: TranslationRequest, translation: String) async throws -> String { word }
+
+    var options = ["meeting", "session"]
+    func alternatives(for selection: WordSelection, in request: TranslationRequest) async throws -> [String] { options }
+    func replacing(_ selection: WordSelection, with word: String, in request: TranslationRequest) async throws -> String {
+        let plain = selection.plain(word), fitting = word.first.map { "aeiou".contains($0) } == true ? " an \(word)" : " a \(word)"
+        return selection.replacingSentence(with: plain.contains(fitting) ? plain : selection.withOtherArticle(word) ?? plain)
+    }
 }
 
 @MainActor
@@ -202,6 +209,119 @@ struct EngineTests {
         state.dismissSuggestion()
         #expect(state.suggestion == nil)
         #expect(state.preferences.preferences.isEmpty)
+    }
+
+    private func until(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    private func swap(_ word: String, _ index: Int, in state: AppState) async throws {
+        state.showAlternatives(for: (state.translatedText as NSString).range(of: word))
+        try await until { state.wordChoice?.options.isEmpty == false }
+        let before = state.translatedText
+        state.chooseAlternative(index)
+        try await until { state.translatedText != before && state.suggestion != nil }
+    }
+
+    @Test("Alternative wird eingesetzt und zum Merken angeboten, auch an einer zweiten Stelle")
+    func swappingWords() async throws {
+        let state = makeState()
+        local.result = .success("I have an appointment tomorrow. The documents are on the table over there.")
+        try await run(state, "Ich habe morgen einen Termin. Die Unterlagen liegen dort auf dem Tisch.")
+        try await swap("appointment", 1, in: state)
+        #expect(state.translatedText.hasPrefix("I have a session tomorrow."))
+        #expect(state.suggestion?.replaced == "appointment" && state.suggestion?.preferred == "session")
+        #expect(state.preferences.preferences.isEmpty)
+        // The same word again: the rule still starts from the word the engine chose.
+        local.options = ["meeting"]
+        try await swap("session", 0, in: state)
+        #expect(state.suggestion?.replaced == "appointment" && state.suggestion?.preferred == "meeting")
+        state.confirmSuggestion()
+        local.word = "Unterlagen"
+        local.options = ["files"]
+        try await swap("documents", 0, in: state)
+        #expect(state.translatedText == "I have a meeting tomorrow. The files are on the table over there.")
+        #expect(state.suggestion?.source == "Unterlagen")
+        #expect(state.suggestion?.replaced == "document" && state.suggestion?.preferred == "file")
+        let range = try #require(state.correctedRange)
+        #expect((state.translatedText as NSString).substring(with: range) == "files")
+        #expect(state.history.entries.map(\.translation).contains(state.translatedText) || state.history.entries.count == 1)
+    }
+
+    @Test("Auch getippte Korrekturen an zwei Stellen werden beide angeboten")
+    func typedCorrectionsInTwoPlaces() async throws {
+        let state = makeState()
+        local.result = .success("I have an appointment tomorrow. The documents are on the table over there.")
+        try await run(state, "Ich habe morgen einen Termin. Die Unterlagen liegen dort auf dem Tisch.")
+        let result = try #require(state.lastResult)
+        let first = "I have a meeting tomorrow. The documents are on the table over there."
+        state.resultEdited(first)
+        await state.suggestPreference(for: result, edited: first)
+        #expect(state.suggestion?.preferred == "meeting")
+        let second = first.replacingOccurrences(of: "documents", with: "files")
+        state.resultEdited(second)
+        await state.suggestPreference(for: result, edited: second)
+        #expect(state.suggestion?.replaced == "document" && state.suggestion?.preferred == "file")
+    }
+
+    @Test("Widerrufen bietet das ursprüngliche Wort nicht zum Merken an")
+    func undoIsNoCorrection() async throws {
+        let state = makeState()
+        let original = "I have an appointment tomorrow. The documents are on the table over there."
+        local.result = .success(original)
+        try await run(state, "Ich habe morgen einen Termin. Die Unterlagen liegen dort auf dem Tisch.")
+        let result = try #require(state.lastResult)
+        try await swap("appointment", 0, in: state)
+        let first = state.translatedText
+        local.options = ["files"]
+        try await swap("documents", 0, in: state)
+        for earlier in [first, original] {
+            state.resultEdited(earlier)
+            await state.suggestPreference(for: result, edited: earlier)
+            #expect(state.suggestion == nil)
+        }
+        // A new correction afterwards is still offered.
+        let typed = original.replacingOccurrences(of: "documents", with: "papers")
+        state.resultEdited(typed)
+        await state.suggestPreference(for: result, edited: typed)
+        #expect(state.suggestion?.preferred == "paper")
+    }
+
+    @Test("Ohne Gemma erscheint ein Hinweis, Weitertippen schließt die Liste")
+    func alternativesWithoutModel() async throws {
+        let state = makeState()
+        local.result = .success("I have an appointment.")
+        try await run(state, "Ich habe einen Termin.")
+        local.isAvailable = false
+        state.showAlternatives(for: NSRange(location: 10, length: 11))
+        #expect(state.wordChoice?.state == .unavailable)
+        state.resultEdited("I have an x.")
+        #expect(state.wordChoice == nil)
+        state.showAlternatives(for: NSRange(location: 6, length: 1)) // a space
+        #expect(state.wordChoice == nil)
+    }
+
+    @Test("Eine Übersetzung aus dem Verlauf hat auch Alternativen")
+    func alternativesFromHistory() async throws {
+        let state = makeState()
+        state.showHistoryEntry(HistoryEntry(source: "Ich habe einen Termin.", translation: "I have an appointment.", from: .german, to: .english))
+        try await swap("appointment", 0, in: state)
+        #expect(state.translatedText == "I have a meeting.")
+        #expect(state.suggestion?.replaced == "appointment")
+    }
+
+    @Test("Auswahl mit den Pfeiltasten läuft im Kreis")
+    func movingInTheList() async throws {
+        let state = makeState()
+        local.result = .success("I have an appointment.")
+        try await run(state, "Ich habe einen Termin.")
+        state.showAlternatives(for: NSRange(location: 10, length: 11))
+        try await until { state.wordChoice?.options.isEmpty == false }
+        state.moveWordChoice(by: -1)
+        #expect(state.wordChoice?.index == 1)
+        state.moveWordChoice(by: 1)
+        #expect(state.wordChoice?.index == 0)
     }
 }
 
@@ -632,6 +752,82 @@ struct PipelineTests {
         await #expect(throws: LocalTranslationError.self) {
             try await LocalTranslationPipeline(generator: generator).translate(request())
         }
+    }
+}
+
+/// Returns the same answer to everything and keeps what it was asked.
+private actor FixedGenerator: TextGenerating {
+    let answer: String
+    private(set) var contents: [String] = []
+    init(_ answer: String) { self.answer = answer }
+    func generate(instruction: String, content: String) async throws -> String {
+        contents.append(content)
+        return answer
+    }
+}
+
+@Suite("Alternatives for a word")
+struct AlternativeTests {
+    private func select(_ word: String, in text: String) throws -> WordSelection {
+        try #require(WordSelection((text as NSString).range(of: word), in: text))
+    }
+
+    private func replace(_ word: String, with new: String, in text: String, answer: String,
+                         target: SupportedLanguage = .english) async throws -> String {
+        let request = TranslationRequest(text: "", source: target == .english ? .german : .english, target: target)
+        return try await LocalTranslationPipeline(generator: FixedGenerator(answer))
+            .replacing(try select(word, in: text), with: new, in: request)
+    }
+
+    @Test("Auswahl ohne Leer- und Satzzeichen, nur innerhalb eines Satzes")
+    func selection() throws {
+        #expect(try select(" bank.", in: "The bank. It is closed.").word == "bank")
+        #expect(WordSelection(NSRange(location: 4, length: 9), in: "The bank. It is closed.") == nil)
+        #expect(WordSelection(NSRange(location: 8, length: 1), in: "The bank. It is closed.") == nil)
+        #expect(WordSelection(NSRange(location: 90, length: 5), in: "The bank.") == nil)
+    }
+
+    @Test("Nur der passende Satz des Originals geht ans Modell")
+    func sourceSentence() throws {
+        let german = "Hallo Anna,\n\nder Zug kommt. Der Termin steht.\n\nViele Grüße"
+        let english = "Hi Anna,\n\nThe train is coming. The appointment is set.\n\nBest regards"
+        #expect(try select("appointment", in: english).source(in: german) == "Der Termin steht.")
+        #expect(try select("appointment", in: english).source(in: "Hallo Anna,\n\nder Termin steht.\n\nGruß") == "der Termin steht.")
+        #expect(try select("appointment", in: english).source(in: "Der Termin steht.") == "Der Termin steht.")
+    }
+
+    @Test("Antwort wird zur Liste ohne Nummern, Dopplungen und das Wort selbst")
+    func options() throws {
+        let word = try select("shortly", in: "We will reply shortly.")
+        #expect(word.options(from: "1. soon\n- promptly.\nSoon\nshortly\n\n\"in due course\"") == ["soon", "promptly", "in due course"])
+        #expect(try select("Feedback", in: "Feedback is welcome.").options(from: "input\ncomments") == ["Input", "Comments"])
+        #expect(word.options(from: "a\nb\nc\nd\ne\nf").count == 5)
+        // The article already stands before the gap.
+        #expect(try select("Termin", in: "Der Termin steht.").options(from: "Der Besuch\nDie Besprechung\nBesuch\nTermin der Woche\nDer Termin")
+            == ["Besuch", "Besprechung", "Termin der Woche"])
+        #expect(try select("offer", in: "We got a good offer.").options(from: "good proposal\nthe bid") == ["proposal", "the bid"])
+    }
+
+    @Test("Einsetzen ändert im Englischen nur Wort und Artikel, auch wenn das Modell mehr umbaut")
+    func englishReplacement() async throws {
+        let text = "Hello.\n\nI have an appointment on Friday, the appointment is short."
+        #expect(try await replace("appointment", with: "meeting", in: text, answer: "I have a meeting on Friday, the appointment is short.")
+            == "Hello.\n\nI have a meeting on Friday, the appointment is short.")
+        #expect(try await replace("appointment", with: "meeting", in: text, answer: "On Friday there is a meeting.")
+            == "Hello.\n\nI have a meeting on Friday, the appointment is short.")
+        #expect(try await replace("actually", with: "in reality", in: "That's actually fine.", answer: "In reality, that's fine.")
+            == "That's in reality fine.")
+        #expect(try await replace("meeting", with: "hour", in: "It is a meeting.", answer: "It is an hour.") == "It is an hour.")
+    }
+
+    @Test("Im Deutschen darf sich die Beugung anpassen, der Satz aber nicht")
+    func germanReplacement() async throws {
+        #expect(try await replace("Termin", with: "Besprechung", in: "Der Termin ist morgen um zehn in Hamburg.",
+                                  answer: "Die Besprechung ist morgen um zehn in Hamburg.", target: .german)
+            == "Die Besprechung ist morgen um zehn in Hamburg.")
+        #expect(try await replace("Termin", with: "Meeting", in: "Der Termin ist morgen um zehn in Hamburg.",
+                                  answer: "In Hamburg gibt es morgen um zehn ein Meeting.", target: .german)
+            == "Der Meeting ist morgen um zehn in Hamburg.")
     }
 }
 
