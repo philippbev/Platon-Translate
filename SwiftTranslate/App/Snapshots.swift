@@ -29,6 +29,7 @@ enum Snapshots {
     ]
 
     static func start() {
+        setvbuf(stdout, nil, _IOLBF, 0) // Keeps the lines before a crash
         // Such an app cannot become active, not even at launch. Stop at once if it ever does.
         NSApp.setActivationPolicy(.prohibited)
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
@@ -43,8 +44,12 @@ enum Snapshots {
 
     private static func run() async throws {
         looksActive()
+        if ProcessInfo.processInfo.environment["SNAPSHOT_ONLY"] != "focus" { staysWithoutKeyboard() }
         if let folder = ProcessInfo.processInfo.environment["MEMORY_CHECK"] {
             return try await memoryCheck(URL(fileURLWithPath: folder))
+        }
+        if let folder = ProcessInfo.processInfo.environment["THESAURUS_CHECK"] {
+            return try await thesaurusCheck(URL(fileURLWithPath: folder))
         }
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let screen = NSScreen.screens[0].visibleFrame
@@ -158,6 +163,11 @@ enum Snapshots {
         let pause = Duration.milliseconds(500)
         func report(_ name: String, _ passed: Bool) {
             print("\(passed ? "OK    " : "FAILED") \(name) [focus \(panel.firstResponder.map { String(describing: type(of: $0)) } ?? "none"), active \(NSApp.isActive)]")
+            if !passed {
+                let view = textViews(in: panel.contentView).last
+                print("       result \"\(state.translatedText)\", shown \"\(view?.string ?? "-")\", selected \(view?.selectedRange() ?? NSRange()), "
+                      + "list \(state.wordChoice.map { "\($0.state)" } ?? "none"), windows \(panel.childWindows?.count ?? 0), undo \(view?.undoManager?.canUndo == true)")
+            }
         }
         func press(_ code: UInt16, _ characters: String) async throws {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -367,6 +377,86 @@ enum Snapshots {
         print("After a restart: \(restarted.status), \(restarted.folderName ?? "-")")
     }
 
+    // MARK: - Alternatives with the real model
+
+    /// THESAURUS_CHECK=<model folder> asks the real model for alternatives and puts them in, without any window.
+    /// The app needs the Metal library in its resources, as for MEMORY_CHECK.
+    private static func thesaurusCheck(_ folder: URL) async throws {
+        let model = LocalModelController(defaults: UserDefaults(suiteName: suite)!)
+        model.load(folder, saveBookmark: false)
+        await model.waitUntilLoaded()
+        print("Model \(model.status), \(GemmaRuntime.memory.used() >> 20) MB")
+        let clock = ContinuousClock()
+
+        /// `word` is the last one of that name in the translation. `extra` is put in besides the suggestions.
+        func examine(_ name: String, _ source: String, _ translation: String, _ word: String, extra: String? = nil,
+                     from: SupportedLanguage = .german, to: SupportedLanguage = .english) async throws {
+            let request = TranslationRequest(text: source, source: from, target: to)
+            print("\n## \(name): \"\(word)\"")
+            guard let selection = WordSelection((translation as NSString).range(of: word, options: .backwards), in: translation) else {
+                return print("FAILED no selection")
+            }
+            print("Sentence: \(selection.sentence)\nOriginal: \(selection.source(in: source))")
+            var options: [String] = []
+            let time = try await clock.measure { options = try await model.alternatives(for: selection, in: request) }
+            print("Suggestions (\(time.formatted(.units(allowed: [.milliseconds])))): \(options)")
+            for option in options + [extra].compactMap({ $0 }).filter({ !options.contains($0) }) {
+                var text = ""
+                let time = try await clock.measure { text = try await model.replacing(selection, with: option, in: request) }
+                let before = translation[..<selection.sentenceRange.lowerBound], after = translation[selection.sentenceRange.upperBound...]
+                let isElsewhereSame = text.hasPrefix(before) && text.hasSuffix(after)
+                let sentence = isElsewhereSame ? String(text.dropFirst(before.count).dropLast(after.count)) : text
+                print("  \(option)\(!options.contains(option) ? " (given)" : "") (\(time.formatted(.units(allowed: [.milliseconds])))): \(sentence)\(isElsewhereSame ? "" : " FAILED changed elsewhere")")
+            }
+        }
+
+        try await examine("Short sentence", sentence.0, sentence.1, "appointment")
+        try await examine("Mail with paragraphs", mail.0, mail.1, "adjusted")
+        try await examine("Word occurs twice", "Das Treffen zum Budget war kurz, das Treffen zum neuen Team war lang.",
+                          "The meeting about the budget was short, the meeting about the new team was long.", "meeting")
+        try await examine("Article a/an", "Wir haben gestern ein Angebot bekommen.", "We received an offer yesterday.", "offer", extra: "proposal")
+        try await examine("Start of the sentence", "Leider kann ich morgen nicht kommen.", "Unfortunately, I cannot come tomorrow.", "Unfortunately")
+        try await examine("German article", "The appointment was moved to Friday.", "Der Termin wurde auf Freitag verschoben.", "Termin",
+                          extra: "Besprechung", from: .english, to: .german)
+        try await examine("German article and adjective", "We discussed your new proposal with the team.",
+                          "Wir haben deinen neuen Vorschlag mit dem Team besprochen.", "Vorschlag", extra: "Idee", from: .english, to: .german)
+
+        try await examine("German verb", "She accepted the invitation at once.", "Sie nahm die Einladung sofort an.", "sofort", from: .english, to: .german)
+        try await examine("German dative", "We talked about it with a customer.", "Wir haben darüber mit einem Kunden gesprochen.", "Kunden",
+                          extra: "Kundin", from: .english, to: .german)
+
+        let long = """
+        Im vergangenen Jahr haben wir unser Lager in Hamburg vollständig umgebaut. Die alten Regale waren zu niedrig, und die Wege zwischen den Gängen waren zu eng für die neuen Stapler. Deshalb haben wir im Frühjahr mit der Planung begonnen und drei Firmen um einen Entwurf gebeten.
+
+        Der erste Entwurf war günstig, ließ aber keinen Platz für spätere Erweiterungen. Der zweite war sehr durchdacht, hätte jedoch eine Schließung von sechs Wochen bedeutet. Am Ende haben wir uns für den dritten entschieden, weil die Arbeiten in vier Abschnitten bei laufendem Betrieb möglich waren.
+
+        Im Mai kamen die ersten Lieferungen. Leider fehlten bei zwei Regalen die Schrauben, und der Hersteller brauchte zehn Tage, um Ersatz zu schicken. In dieser Zeit haben die Kolleginnen und Kollegen die Waren von Hand umgeräumt. Das war anstrengend, hat uns aber gezeigt, welche Artikel wirklich oft gebraucht werden.
+
+        Im Sommer folgte die Beleuchtung. Die neuen Lampen verbrauchen nur noch ein Drittel des Stroms und schalten sich ab, sobald niemand im Gang ist. Anfangs reagierten die Sensoren zu langsam, sodass man manchmal im Dunkeln stand. Nach einer kleinen Änderung an den Einstellungen funktioniert alles zuverlässig.
+
+        Der schwierigste Teil war die Umstellung der Software. Jeder Lagerplatz bekam eine neue Nummer, und alle Etiketten mussten an einem Wochenende ausgetauscht werden. Zwölf Freiwillige haben von Freitagabend bis Sonntagmittag gearbeitet. Am Montag gab es noch einige falsche Anzeigen, doch bis zum Mittwoch waren sie behoben.
+
+        Inzwischen dauert die Zusammenstellung einer Bestellung im Durchschnitt acht statt vierzehn Minuten. Die Zahl der falschen Lieferungen ist um die Hälfte gesunken. Auch die Unfälle sind zurückgegangen, weil Fußgänger und Stapler jetzt getrennte Wege haben.
+
+        Natürlich ist nicht alles perfekt. Die Tür zum Hof klemmt bei Kälte, und im hinteren Bereich ist das Funknetz noch schwach. Beides wollen wir bis zum Ende des Monats lösen. Außerdem wünschen sich viele einen größeren Pausenraum, denn der jetzige bietet nur Platz für zehn Personen.
+
+        Für das nächste Jahr planen wir eine Anlage auf dem Dach, die einen Teil des Stroms selbst erzeugt. Zwei Angebote liegen bereits vor, ein drittes erwarten wir in der kommenden Woche. Sobald wir die Zahlen verglichen haben, stellen wir das Ergebnis allen Abteilungen vor.
+
+        Auch die Kosten sind im Rahmen geblieben. Geplant waren neun Monate und ein fester Betrag, gebraucht haben wir zehn Monate und etwas weniger Geld. Der größte Posten waren die Regale, gefolgt von den Staplern und der Software. Gespart haben wir vor allem beim Transport, weil zwei Partner ihre Fahrten zusammengelegt haben. Die alten Regale konnten wir an eine Schule und an einen Verein in der Nachbarschaft weitergeben, die sich sehr darüber gefreut haben.
+
+        Wir danken allen, die in diesen Monaten geholfen haben. Ohne ihre Geduld und ihre guten Ideen wäre der Umbau nicht so schnell gelungen. Wer das neue Lager sehen möchte, kann sich gerne für eine Führung anmelden.
+        """
+        var translation = ""
+        let time = try await clock.measure { translation = try await model.translate(TranslationRequest(text: long, source: .german, target: .english)) }
+        print("\nLong text: \(long.count) characters, translated in \(time.formatted(.units(allowed: [.seconds])))")
+        let word = ["reliably", "perfect", "difficult", "patience"].first { translation.contains($0) } ?? "the"
+        try await examine("Long text", long, translation, word)
+
+        model.unload()
+        try await Task.sleep(for: .seconds(1))
+        print("\nUnloaded: \(GemmaRuntime.memory.used() >> 20) MB, active \(NSApp.isActive)")
+    }
+
     // MARK: - Windows
 
     /// SNAPSHOT_ONLY=03,04 repeats only pictures whose names start like this.
@@ -471,6 +561,19 @@ enum Snapshots {
         for name in ["isKeyWindow", "isMainWindow", "hasKeyAppearance", "hasMainAppearance"] {
             guard let method = class_getInstanceMethod(NSWindow.self, Selector(name)) else { continue }
             method_setImplementation(method, imp_implementationWithBlock(yes))
+        }
+    }
+
+    /// A panel gets the keyboard on a click even if its app stays in the background, so none may become key.
+    private static func staysWithoutKeyboard() {
+        let no: @convention(block) (AnyObject) -> Bool = { _ in false }
+        for type in [NSWindow.self, NSPanel.self, PopoverPanel.self] {
+            guard let method = class_getInstanceMethod(type, #selector(getter: NSWindow.canBecomeKey)) else { continue }
+            method_setImplementation(method, imp_implementationWithBlock(no))
+        }
+        let nothing: @convention(block) (AnyObject) -> Void = { _ in }
+        if let method = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.makeKey)) {
+            method_setImplementation(method, imp_implementationWithBlock(nothing))
         }
     }
 
