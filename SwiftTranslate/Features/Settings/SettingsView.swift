@@ -193,13 +193,22 @@ private struct ModelSettings: View {
     var body: some View {
         Form {
             Section(L("settings.model")) { LocalModelSection() }
-            Section(L("settings.languagepacks")) { LanguagePacksSection() }
+            Section(L("settings.languagepacks")) {
+                LanguagePacksSection()
+                RemovePacksRow()
+            }
         }
         .settingsForm()
         .translationTask(state.prepareConfig) { @MainActor session in
             await state.prepareDownload(using: session)
         }
-        .task { await state.refreshAllPackStatus() }
+        .task {
+            await state.refreshAllPackStatus()
+            // Packs may have been removed in System Settings in the meantime.
+            for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) {
+                await state.refreshAllPackStatus()
+            }
+        }
     }
 }
 
@@ -311,6 +320,19 @@ private struct LangPackRow: View {
 
     private func downloadPair() async {
         state.downloadSinglePair(forwardPair)
+    }
+}
+
+/// Apple offers apps no way to remove language packs, only its own list in System Settings can.
+@available(macOS 26.0, *)
+private struct RemovePacksRow: View {
+    var body: some View {
+        LabeledContent {
+            Button(L("pack.remove")) { NSWorkspace.shared.open(LanguagePackChecker.systemSettingsURL) }
+        } label: {
+            Text(L("pack.remove.title"))
+            Text(L("pack.remove.hint")).foregroundStyle(.theme(Theme.inkMuted))
+        }
     }
 }
 

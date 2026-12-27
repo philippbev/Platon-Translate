@@ -69,6 +69,9 @@
 "pack.installed" = "Installiert";
 "pack.download" = "Laden";
 "pack.retry" = "Erneut";
+"pack.remove.title" = "Sprachpakete löschen";
+"pack.remove.hint" = "macOS erlaubt das nur in den Systemeinstellungen. Dort bei der Sprache auf „Entfernen“ klicken.";
+"pack.remove" = "Systemeinstellungen…";
 
 // MARK: - Local Model
 "settings.model" = "Lokales Modell";
