@@ -3,6 +3,9 @@
 Stand: 13. November 2026. Die Freigabe für eine Erstinstallation auf macOS 26 ist noch offen.
 Es steht derzeit nur ein Mac mit macOS 27.3 und vorhandenen Englisch-/Deutsch-Paketen zur Verfügung.
 
+Seit Version 1.1.0 wird die App nur noch für Apple-Chips (arm64) gebaut und über Homebrew
+installiert. Die Ergebnisse unten stammen von früheren Builds, die auch x86_64 enthielten.
+
 ## Fertigstellungskriterium
 
 Ein neuer Nutzer installiert die App aus dem DMG auf macOS 26, lädt Englisch und Deutsch,

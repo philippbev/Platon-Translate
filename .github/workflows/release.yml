@@ -35,8 +35,14 @@ jobs:
           Platon Translate is a quiet translator in the menu bar. It runs on your Mac, with Gemma 4 as a local model or with Apple's translation.
 
           ### Installation
-          1. Download the DMG, open it and drag **Platon Translate** to your Applications folder.
-          2. The app is not notarized by Apple, so macOS blocks the first start. Allow it under **System Settings → Privacy & Security → Open Anyway**.
+          With [Homebrew](https://brew.sh):
+
+          \`\`\`bash
+          brew tap philippbev/platon-translate https://github.com/philippbev/Platon-Translate
+          brew install --cask philippbev/platon-translate/platon-translate
+          \`\`\`
+
+          The app is not notarized by Apple, so macOS blocks the first start. Allow it under **System Settings → Privacy & Security → Open Anyway**.
 
           For Gemma, also download the model \`lmstudio-community/gemma-4-E4B-it-MLX-4bit\` in [LM Studio](https://lmstudio.ai) and choose its folder at the first start.
 
