@@ -296,7 +296,7 @@ final class ModelDownloadTests {
     @Test("Alle Dateien von Gemma haben Größe und Prüfsumme")
     func gemmaPackage() {
         let package = ModelPackage.gemma
-        #expect(package.files.allSatisfy { $0.size > 0 && $0.sha256.wholeMatch(of: /[0-9a-f]{64}/) != nil })
+        #expect(package.files.allSatisfy { $0.size > 0 && $0.sha256.wholeMatch(of: #/[0-9a-f]{64}/#) != nil })
         #expect(Set(package.files.map(\.name)).count == package.files.count)
     }
 }
