@@ -135,6 +135,8 @@ struct TranslatorView: View {
         .padding(Theme.margin)
         .quickAnimation(value: state.showsHistory)
         .onChange(of: state.sourceText) { state.sourceTextChanged() }
+        // The setup ends in the open panel; typing can start right away.
+        .onAppear { AppDelegate.shared?.focusInput() }
         .background {
             Button("") { state.translate() }
                 .keyboardShortcut(.return, modifiers: .command)
