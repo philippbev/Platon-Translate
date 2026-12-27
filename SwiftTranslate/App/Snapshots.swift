@@ -46,6 +46,9 @@ enum Snapshots {
         if let folder = ProcessInfo.processInfo.environment["MEMORY_CHECK"] {
             return try await memoryCheck(URL(fileURLWithPath: folder))
         }
+        if let folder = ProcessInfo.processInfo.environment["DOWNLOAD_CHECK"] {
+            return try await downloadCheck(URL(fileURLWithPath: folder))
+        }
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let screen = NSScreen.screens[0].visibleFrame
         backdrop = NSWindow(contentRect: NSRect(x: screen.midX - 370, y: screen.midY - 370, width: 740, height: 740),
@@ -77,7 +80,19 @@ enum Snapshots {
             try await panel("05_verlauf_\(scheme)") { $0.showsHistory = true }
             try await panel("07_leer_\(scheme)") { _ in }
             try await panel("08_einrichtung_\(scheme)", isSetUp: false) { _ in }
+            try await panel("20_download_\(scheme)", isSetUp: false, download: .downloading(received: 2_340_000_000)) { _ in }
+            try await panel("21_download_fehler_\(scheme)", isSetUp: false, download: .failed(.connection)) { _ in }
+            try await panel("22_download_mit_apple_\(scheme)", isSetUp: false, download: .downloading(received: 2_340_000_000)) {
+                $0.localModel.skipSetup()
+                fill($0, sentence)
+            }
             try await settings(scheme)
+            for (name, isSetUp, download) in [("23_modell_fehlt", false, ModelDownloader.Status.idle),
+                                              ("24_modell_download", false, .downloading(received: 2_340_000_000)),
+                                              ("25_modell_download_fehler", false, .failed(.noSpace(needed: 7_860_000_000))),
+                                              ("26_modell_geladen", true, .idle)] where isWanted(name) {
+                try await modelTab("\(name)_\(scheme)", try await makeState(isSetUp: isSetUp, download: download, isDownloaded: isSetUp))
+            }
         }
         try await panel("10_hoher_kontrast", contrast: .increased) { fill($0, mail) }
         // The panel must not take on the color of what is behind it.
@@ -109,12 +124,7 @@ enum Snapshots {
         if isWanted("15_modell_entladen") {
             let state = try await makeState(isSetUp: true)
             state.unloadModel()
-            let window = NSWindow.settings(state: state)
-            (window.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = 2
-            try await Task.sleep(for: .milliseconds(600))
-            window.setFrameTopLeftPoint(NSPoint(x: backdrop.frame.minX + 120, y: backdrop.frame.maxY - margin))
-            show(window)
-            try await capture(window, "15_modell_entladen")
+            try await modelTab("15_modell_entladen", state)
         }
         try await panel("18_update") { fill($0, sentence); $0.updater.found(version: "1.2.0") { _ in } }
         try await panel("13_kopiert") { fill($0, sentence); $0.copyResult() }
@@ -261,6 +271,41 @@ enum Snapshots {
         }
     }
 
+    // MARK: - Download
+
+    /// DOWNLOAD_CHECK=<empty folder> downloads the real model there (6.9 GB), as after a restart in the middle of it,
+    /// translates with it and deletes it.
+    private static func downloadCheck(_ directory: URL) async throws {
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+        let defaults = UserDefaults(suiteName: suite)!
+        func watch(_ model: LocalModelController, until limit: Double) async throws {
+            while model.download.isActive, (model.download.progress ?? 1) < limit {
+                print("  \(model.download.status), \(model.statusText)")
+                try await Task.sleep(for: .seconds(5))
+            }
+        }
+        var model: LocalModelController? = LocalModelController(defaults: defaults, download: ModelDownloader(directory: directory))
+        model?.startDownload()
+        if ProcessInfo.processInfo.environment["DOWNLOAD_STOP"] != nil {
+            // The second run continues here. Settings of this app survive the exit, as those of the real one do.
+            try await watch(model!, until: 0.3)
+            print("Stopped at \(model!.download.status)")
+            exit(0)
+        }
+        try await watch(model!, until: 2)
+        await model?.download.waitUntilFinished()
+        await model?.waitUntilLoaded()
+        print("Download \(model!.download.status), model \(model!.status), installed \(model!.download.isInstalled)")
+        guard model?.status == .ready else { exit(1) }
+        let folder = model!.download.folder
+        model?.unload()
+        model = nil
+        try await memoryCheck(folder)
+        let last = LocalModelController(defaults: defaults, download: ModelDownloader(directory: directory))
+        last.deleteDownload()
+        print("Deleted: \(!FileManager.default.fileExists(atPath: folder.path))")
+    }
+
     // MARK: - Memory
 
     /// MEMORY_CHECK=<model folder> loads and unloads the real model and translates in between.
@@ -333,10 +378,19 @@ enum Snapshots {
         return only.split(separator: ",").contains { name.hasPrefix($0) }
     }
 
-    private static func panel(_ name: String, isSetUp: Bool = true, contrast: ColorSchemeContrast = .standard,
+    private static func modelTab(_ name: String, _ state: AppState) async throws {
+        let window = NSWindow.settings(state: state)
+        (window.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = 2
+        try await Task.sleep(for: .milliseconds(600))
+        window.setFrameTopLeftPoint(NSPoint(x: backdrop.frame.minX + 120, y: backdrop.frame.maxY - margin))
+        show(window)
+        try await capture(window, name)
+    }
+
+    private static func panel(_ name: String, isSetUp: Bool = true, download: ModelDownloader.Status = .idle, contrast: ColorSchemeContrast = .standard,
                               prepare: (AppState) async throws -> Void) async throws {
         guard isWanted(name) else { return }
-        let state = try await makeState(isSetUp: isSetUp)
+        let state = try await makeState(isSetUp: isSetUp, download: download)
         let panel = PopoverPanel()
         panel.setContent(MenuBarView { [weak panel] in panel?.setContentHeight($0) }.environment(state)
             .environment(\._colorSchemeContrast, contrast))
@@ -433,15 +487,20 @@ enum Snapshots {
         state.showHistoryEntry(HistoryEntry(source: texts.0, translation: texts.1, from: .german, to: .english))
     }
 
-    private static func makeState(isSetUp: Bool) async throws -> AppState {
+    private static func makeState(isSetUp: Bool, download: ModelDownloader.Status = .idle, isDownloaded: Bool = false) async throws -> AppState {
         UserDefaults.standard.removePersistentDomain(forName: suite)
         let defaults = UserDefaults(suiteName: suite)!
-        let model = LocalModelController(defaults: defaults, memory: ModelMemory(used: { 5_100_000_000 }, release: {}), loader: { _ in Engine() })
+        let models = FileManager.default.temporaryDirectory.appending(path: isDownloaded ? "SnapshotDownload" : "SnapshotNoDownload")
+        if isSetUp, isDownloaded {
+            try FileManager.default.createDirectory(at: models.appending(path: ModelPackage.gemma.name), withIntermediateDirectories: true)
+        }
+        let model = LocalModelController(defaults: defaults, memory: ModelMemory(used: { 5_100_000_000 }, release: {}),
+                                         download: ModelDownloader(directory: models, status: download), loader: { _ in Engine() })
         if isSetUp {
-            let folder = FileManager.default.temporaryDirectory.appending(path: "gemma-4-E4B-it-MLX-4bit")
+            let folder = isDownloaded ? model.download.folder : FileManager.default.temporaryDirectory.appending(path: "gemma-4-E4B-it-MLX-4bit")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data(#"{"model_type":"gemma4"}"#.utf8).write(to: folder.appending(path: "config.json"))
-            model.load(folder, saveBookmark: false)
+            model.load(folder, saveBookmark: false, isDownload: isDownloaded)
             await model.waitUntilLoaded()
         }
         let state = AppState(localTranslator: Engine(), localModel: model, defaults: defaults,

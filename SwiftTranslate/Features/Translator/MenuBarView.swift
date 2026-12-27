@@ -47,15 +47,69 @@ struct ModelSetupView: View {
 
     var body: some View {
         SetupPage(title: L("model.setup.title"), subtitle: L("model.setup.subtitle")) {
-            if state.localModel.status == .failed {
-                Label(L("model.setup.failed"), systemImage: "exclamationmark.triangle").foregroundStyle(.theme(Theme.danger))
+            if model.download.isActive {
+                ModelDownloadProgress(download: model.download)
+                Text(L("model.download.background")).foregroundStyle(.theme(Theme.inkMuted))
+            } else {
+                if case .failed(let failure) = model.download.status {
+                    Label(failure.message, systemImage: "exclamationmark.triangle").foregroundStyle(.theme(Theme.danger))
+                } else if model.status == .failed {
+                    Label(L("model.setup.failed"), systemImage: "exclamationmark.triangle").foregroundStyle(.theme(Theme.danger))
+                }
+                Label(String(format: L("model.download.hint %@"), model.download.package.sizeText), systemImage: "arrow.down.circle")
+                Label(L("model.setup.memory"), systemImage: "memorychip")
+                Label(L("model.setup.lmstudio"), systemImage: "folder")
             }
         } actions: {
-            Button(L("model.setup.later")) { state.localModel.skipSetup() }
-                .quietButton()
-            Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
-                .prominentButton()
-                .keyboardShortcut(.defaultAction)
+            if model.download.isActive {
+                Button(L("model.download.cancel")) { model.cancelDownload() }
+                    .quietButton()
+                Button(L("model.setup.meanwhile")) { model.skipSetup() }
+                    .prominentButton()
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Button(L("model.setup.later")) { model.skipSetup() }
+                    .quietButton()
+                Button(L("model.choose.folder")) { AppDelegate.shared?.chooseModelFolder() }
+                    .quietButton()
+                Button(L(model.download.status == .idle ? "download.start" : "download.retry")) { model.startDownload() }
+                    .prominentButton()
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    private var model: LocalModelController { state.localModel }
+}
+
+/// Bar and amount, in the setup step and in the settings.
+struct ModelDownloadProgress: View {
+    let download: ModelDownloader
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ProgressView(value: download.progress ?? 1)
+                .tint(.theme(Theme.accent))
+                .accessibilityLabel(L("model.status.downloading"))
+            Text(detail).monospacedDigit().foregroundStyle(.theme(Theme.inkMuted))
+        }
+    }
+
+    private var detail: String {
+        guard case .downloading(let received) = download.status else { return L("model.download.checking") }
+        return String(format: L("model.download.progress %@ %@"),
+                      received.formatted(.byteCount(style: .file)), download.package.sizeText)
+    }
+}
+
+extension ModelDownloader.Failure {
+    var message: String {
+        switch self {
+        case .connection: L("model.download.failed.connection")
+        case .damaged: L("model.download.failed.damaged")
+        case .noSpace(let needed):
+            String(format: L("model.download.failed.space %@"), needed.formatted(.byteCount(style: .file)))
+        case .other: L("model.download.failed.other")
         }
     }
 }
@@ -83,6 +137,8 @@ struct TranslatorView: View {
         .quickAnimation(value: state.showsHistory)
         .quickAnimation(value: state.updater.isWorthMentioning)
         .onChange(of: state.sourceText) { state.sourceTextChanged() }
+        // The setup ends in the open panel; typing can start right away.
+        .onAppear { AppDelegate.shared?.focusInput() }
         .background {
             Button("") { state.translate() }
                 .keyboardShortcut(.return, modifiers: .command)
@@ -378,8 +434,10 @@ private struct ResultBar: View {
             Text(L("translating"))
         } else {
             switch state.localModel.status {
+            case .notConfigured where state.localModel.download.isActive, .failed where state.localModel.download.isActive:
+                Text(downloadStatus)
             case .notConfigured, .failed:
-                Button(L("model.choose")) { AppDelegate.shared?.chooseModelFolder() }
+                Button(L("model.setup.open")) { state.localModel.resumeSetup() }
                     .buttonStyle(.link)
                     .foregroundStyle(.theme(Theme.accent))
             case .loading:
@@ -392,5 +450,10 @@ private struct ResultBar: View {
                 }
             }
         }
+    }
+
+    private var downloadStatus: String {
+        guard let progress = state.localModel.download.progress else { return L("model.download.checking") }
+        return "\(L("model.status.downloading")) \(progress.formatted(.percent.precision(.fractionLength(0))))"
     }
 }

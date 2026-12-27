@@ -50,7 +50,7 @@ Im Mittelpunkt steht die Silhouette Platons in der Menüleiste. Alles andere ist
 
 ## Sprache in der App
 
-- Deutsch mit du, kurz und ruhig: „Wähle einmal den Modellordner von LM Studio.“
+- Deutsch mit du, kurz und ruhig: „Schon in LM Studio? Dann wähle den Ordner.“
 - Sag, was passiert ist und was hilft: „Übersetzung fehlgeschlagen. Bitte erneut versuchen.“
 - Knöpfe sind ein Wort, wenn eines reicht: „Merken“, „Nein“, „Laden“.
 - Kein „KI“, kein „magisch“, keine Ausrufezeichen. Das Modell heißt beim Namen: „Gemma ist bereit“.
@@ -168,7 +168,7 @@ Systemknöpfe in zwei Größen: groß für die Einrichtung, klein im Fenster und
 | Hauptknopf | `.borderedProminent` | eine Handlung je Ansicht, reagiert auf Return |
 | Ruhig | `.bordered` | alles andere |
 | Symbol | `.accessoryBar` | Tauschen, Verlauf, Kopieren |
-| Link | `.link` | „Modell wählen…“ in der `ResultBar` |
+| Link | `.link` | „Gemma einrichten…“ in der `ResultBar` |
 
 - Beschrifte mit einem Verb: „Merken“, „Laden“, „Sichern“. Auslassungspunkte nur, wenn noch ein Dialog folgt.
 - Setz `.tint` auf `accent` statt eigene Knöpfe zu zeichnen.
