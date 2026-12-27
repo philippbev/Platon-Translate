@@ -79,7 +79,7 @@ echo "=== Gemma in the signed app, from the folder chosen in the ad-hoc version"
 check "model folder kept after update" "$(get localModelBookmark)" "$bookmark"
 quit; defaults write "$prefs" localModelUnloaded -bool false
 start 60; translate "Der Termin mit dem Team ist morgen um zehn Uhr." Team; shot 13-updated-translated
-history_has meeting && echo "PASS own word used" || { echo "FAIL own word not used"; fails=$((fails+1)); }
+defaults export "$prefs" - | python3 -c "import plistlib,sys; h=plistlib.loads(sys.stdin.buffer.read())['history_v1']; print(h.decode()[:600]); sys.exit(0 if b'meeting' in h.lower() else 1)" && echo "PASS own word used" || { echo "FAIL own word not used"; fails=$((fails+1)); }
 cat "$work/server.log"
 log show --last 60m --style compact --predicate 'subsystem == "com.philippbev.SwiftTranslate" OR process == "Autoupdate" OR subsystem CONTAINS "sparkle"' | tail -60 | cut -c1-300
 ls ~/Library/Logs/DiagnosticReports | grep -iE "swifttr|autoupd|updater" || echo "no crash"
