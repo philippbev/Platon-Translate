@@ -27,6 +27,9 @@ final class LocalModelController: TextTranslating, SourceWordFinding, WordReplac
     private(set) var setupSkipped: Bool
     /// Whether the panel should ask for the model folder before anything else.
     var needsSetup: Bool { !setupSkipped && (status == .notConfigured || status == .failed) }
+    let download: ModelDownloader
+    /// Whether the app uses the model it downloaded itself, not a folder chosen by the user.
+    private(set) var usesDownload: Bool
     private var pipeline: LocalTranslationPipeline?
     private var loadTask: Task<Void, Never>?
     private let defaults: UserDefaults
@@ -34,20 +37,36 @@ final class LocalModelController: TextTranslating, SourceWordFinding, WordReplac
     private let bookmarkKey = "localModelBookmark"
     private let skippedKey = "localModelSetupSkipped"
     private let unloadedKey = "localModelUnloaded"
+    private let usesDownloadKey = "localModelIsDownloaded"
+    private let pendingDownloadKey = "localModelDownloadPending"
     private let memory: ModelMemory
 
     let engine = TranslationEngine.gemma
     var isAvailable: Bool { status == .ready }
 
     init(defaults: UserDefaults = .standard, memory: ModelMemory = GemmaRuntime.memory,
+         download: ModelDownloader? = nil,
          loader: @escaping Loader = { try await GemmaRuntime.load(from: $0) }) {
         self.defaults = defaults
         self.memory = memory
         self.loader = loader
+        self.download = download ?? ModelDownloader()
         self.setupSkipped = defaults.bool(forKey: skippedKey)
+        self.usesDownload = defaults.bool(forKey: usesDownloadKey)
     }
 
     func loadSavedModel() {
+        // The app was quit during the download.
+        if defaults.bool(forKey: pendingDownloadKey) { startDownload() }
+        if usesDownload {
+            if defaults.bool(forKey: unloadedKey) {
+                folderName = download.folder.lastPathComponent
+                status = .unloaded
+            } else {
+                loadDownload()
+            }
+            return
+        }
         guard let data = defaults.data(forKey: bookmarkKey) else { return }
         do {
             var isStale = false
@@ -81,7 +100,48 @@ final class LocalModelController: TextTranslating, SourceWordFinding, WordReplac
         load(url, saveBookmark: true)
     }
 
-    func load(_ url: URL, saveBookmark: Bool) {
+    // MARK: Download
+
+    /// Downloads the model and loads it afterwards.
+    func startDownload() {
+        guard !download.isInstalled else { return loadDownload() }
+        defaults.set(true, forKey: pendingDownloadKey)
+        download.start { [weak self] in
+            guard let self else { return }
+            defaults.set(false, forKey: pendingDownloadKey)
+            loadDownload()
+        }
+    }
+
+    func cancelDownload() {
+        defaults.set(false, forKey: pendingDownloadKey)
+        download.cancel()
+    }
+
+    func loadDownload() { load(download.folder, saveBookmark: false, isDownload: true) }
+
+    /// Deletes only the downloaded model. A folder chosen by the user stays as it is and in use.
+    func deleteDownload() {
+        if usesDownload {
+            loadTask?.cancel()
+            pipeline = nil
+            status = .notConfigured
+            folderName = nil
+            setUsesDownload(false)
+            defaults.set(false, forKey: unloadedKey)
+            memory.release()
+            // Whoever deletes the model does not want to be asked for it right away.
+            setSetupSkipped(true)
+        }
+        download.delete()
+    }
+
+    private func setUsesDownload(_ uses: Bool) {
+        usesDownload = uses
+        defaults.set(uses, forKey: usesDownloadKey)
+    }
+
+    func load(_ url: URL, saveBookmark: Bool, isDownload: Bool = false) {
         let previous = loadTask
         previous?.cancel()
         pipeline = nil
@@ -101,6 +161,12 @@ final class LocalModelController: TextTranslating, SourceWordFinding, WordReplac
                     let data = try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
                     defaults.set(data, forKey: bookmarkKey)
                 }
+                if isDownload {
+                    defaults.removeObject(forKey: bookmarkKey)
+                } else if download.status != .idle {
+                    cancelDownload()
+                }
+                setUsesDownload(isDownload)
                 pipeline = LocalTranslationPipeline(generator: generator)
                 status = .ready
                 setSetupSkipped(false)
@@ -135,6 +201,7 @@ final class LocalModelController: TextTranslating, SourceWordFinding, WordReplac
     }
 
     func skipSetup() { setSetupSkipped(true) }
+    func resumeSetup() { setSetupSkipped(false) }
 
     private func setSetupSkipped(_ skipped: Bool) {
         setupSkipped = skipped

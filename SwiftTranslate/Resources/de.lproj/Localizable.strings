@@ -86,12 +86,33 @@
 "engine.apple.unloaded.help" = "Gemma ist entladen. Laden kannst du es in den Einstellungen oder per Rechtsklick auf das Symbol in der Menüleiste.";
 "model.status.failed" = "Gemma konnte nicht geladen werden, Apple übersetzt";
 "model.choose" = "Modell wählen…";
-"model.choose.message" = "Wähle den Ordner „gemma-4-E4B-it-MLX-4bit“ von LM Studio.";
+"model.choose.message" = "Wähle den Ordner „gemma-4-E4B-it-MLX-4bit“, zum Beispiel aus LM Studio.";
 "model.choose.confirm" = "Verwenden";
 "model.setup.title" = "Gemma einrichten";
-"model.setup.subtitle" = "Wähle einmal den Modellordner von LM Studio. Danach übersetzt Gemma direkt auf diesem Mac.";
-"model.setup.failed" = "Das Modell konnte nicht geladen werden. Wähle den Ordner „gemma-4-E4B-it-MLX-4bit“ erneut.";
-"model.setup.later" = "Später, erst mal mit Apple";
+"model.setup.subtitle" = "Gemma übersetzt direkt auf diesem Mac und lernt deine Wörter.";
+"model.setup.failed" = "Das Modell konnte nicht geladen werden. Lade es herunter oder wähle den Ordner „gemma-4-E4B-it-MLX-4bit“.";
+"model.setup.later" = "Später";
+"model.setup.memory" = "Braucht beim Übersetzen etwa 5 GB Arbeitsspeicher";
+"model.setup.lmstudio" = "Schon in LM Studio? Dann wähle den Ordner.";
+"model.setup.meanwhile" = "Solange mit Apple übersetzen";
+"model.setup.open" = "Gemma einrichten…";
+"model.choose.folder" = "Ordner wählen…";
+"model.status.downloading" = "Gemma wird heruntergeladen";
+"model.download.title" = "Gemma herunterladen";
+"model.download.hint %@" = "Einmal %@ von Hugging Face";
+"model.download.progress %@ %@" = "%1$@ von %2$@";
+"model.download.checking" = "Download wird geprüft…";
+"model.download.background" = "Du kannst das Fenster schließen, der Download läuft weiter.";
+"model.download.cancel" = "Abbrechen";
+"model.download.failed.connection" = "Die Verbindung ist abgebrochen. Der nächste Versuch macht dort weiter.";
+"model.download.failed.damaged" = "Eine Datei kam beschädigt an. Der nächste Versuch lädt nur diese neu.";
+"model.download.failed.space %@" = "Zu wenig Speicherplatz. Es müssen %@ frei sein.";
+"model.download.failed.other" = "Der Download konnte nicht gespeichert werden.";
+"model.storage" = "Heruntergeladenes Modell";
+"model.delete" = "Löschen…";
+"model.delete.title" = "Heruntergeladenes Modell löschen?";
+"model.delete.confirm" = "Löschen";
+"model.delete.message" = "Ordner von LM Studio bleiben unberührt. Du kannst Gemma jederzeit wieder herunterladen.";
 "engine.apple.help" = "Mit Apple Translation übersetzt, ohne Wortvorlieben";
 
 // MARK: - Word Preferences
@@ -133,3 +154,9 @@
 "alternatives.loading" = "Sucht Alternativen…";
 "alternatives.none" = "Keine passenden Alternativen gefunden";
 "alternatives.needsmodel" = "Alternativen gibt es nur mit Gemma";
+
+// MARK: - Model unloaded, no language packs
+"unloaded.title" = "Gemma ist entladen";
+"unloaded.subtitle" = "Lade Gemma, um weiter zu übersetzen.";
+"unloaded.packs" = "Ohne Gemma übersetzt Apple. Dafür müssen einmalig Apples Sprachpakete heruntergeladen werden.";
+"unloaded.packs.button" = "Sprachpakete herunterladen…";

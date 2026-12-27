@@ -191,7 +191,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.clickOutsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
                 guard let self, let panel = self.panel else { return }
                 // An unfinished setup stays open until it is completed, skipped or closed by its icon.
-                if self.appState_?.needsSetup == true { return }
+                if self.appState_?.keepsPanelOpen == true { return }
                 let loc = event.locationInWindow
                 let screenLoc = event.window?.convertToScreen(NSRect(origin: loc, size: .zero)).origin ?? loc
                 if !panel.frame.contains(screenLoc) {
@@ -249,7 +249,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidResignActive(_ notification: Notification) {
         // Switching to another app closes the panel like a click outside does.
-        if appState_?.needsSetup == false { closePanel() }
+        if appState_?.keepsPanelOpen == false { closePanel() }
         NSApp.setActivationPolicy(.accessory)
     }
 }

@@ -278,6 +278,9 @@ final class AppState {
     /// Language packs or the local model still need the user's attention.
     var needsSetup: Bool { needsLanguagePacks || localModel.needsSetup }
 
+    /// An unfinished setup stays open, except while it only shows the download of the model: that takes minutes.
+    var keepsPanelOpen: Bool { needsSetup && !(localModel.needsSetup && localModel.download.isActive) }
+
     var onboardingCompleted = false {
         didSet { OnboardingStore(defaults: defaults).hasCompleted = onboardingCompleted }
     }
@@ -604,6 +607,12 @@ final class AppState {
         if wasTranslating { cancelTranslation() }
         localModel.unload()
         if wasTranslating { translate(automatic: automatic) }
+    }
+
+    /// Deletes the model that the app downloaded, never a folder chosen by the user.
+    func deleteDownloadedModel() {
+        if localModel.usesDownload { unloadModel() }
+        localModel.deleteDownload()
     }
 
     // MARK: - Showing and committing results

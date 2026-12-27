@@ -48,7 +48,7 @@ struct OnboardingView: View {
             if state.downloadStatus == .ready {
                 ready
             } else if showsWelcome {
-                welcome
+                if state.localModel.status == .unloaded { unloaded } else { welcome }
             } else {
                 download
             }
@@ -67,6 +67,19 @@ struct OnboardingView: View {
             Label(L("feature.hotkey"), systemImage: "keyboard")
         } actions: {
             Button(L("onboarding.continue")) { showsWelcome = false }
+                .prominentButton()
+                .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    /// Without the language packs, Apple cannot stand in for the unloaded model.
+    private var unloaded: some View {
+        SetupPage(title: L("unloaded.title"), subtitle: L("unloaded.subtitle")) {
+            Text(L("unloaded.packs")).foregroundStyle(.theme(Theme.inkMuted))
+        } actions: {
+            Button(L("unloaded.packs.button")) { showsWelcome = false }
+                .quietButton()
+            Button(L("model.load")) { state.localModel.loadAgain() }
                 .prominentButton()
                 .keyboardShortcut(.defaultAction)
         }
@@ -92,6 +105,10 @@ struct OnboardingView: View {
             }
             .foregroundStyle(.theme(Theme.inkMuted))
         } actions: {
+            if state.localModel.status == .unloaded && !state.isDownloading {
+                Button(L("model.load")) { state.localModel.loadAgain() }
+                    .quietButton()
+            }
             Button(downloadTitle) { Task { await state.startDownload() } }
                 .prominentButton()
                 .keyboardShortcut(.defaultAction)
