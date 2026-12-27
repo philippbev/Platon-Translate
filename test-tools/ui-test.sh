@@ -15,35 +15,15 @@ running() { pgrep -f "$app/Contents/MacOS/SwiftTranslate" | head -1; }
 start() { (open "$app" &); sleep "${1:-15}"; }
 quit() { script "tell application id \"$id\" to quit"; sleep 4; [ -z "$(running)" ] || pkill -f "$app/Contents/MacOS"; sleep 2; }
 get() { defaults read "$prefs" "$1" 2>/dev/null || echo "(none)"; }
-# Middle of the button with this title, in any window of the app
-button() { perl -e 'alarm 90; exec @ARGV' osascript - "$id" "$1" <<'AS'
-on run argv
-  tell application "System Events"
-    tell (first process whose bundle identifier is (item 1 of argv))
-      repeat with w in windows
-        repeat with e in (entire contents of w)
-          try
-            if role of e is "AXButton" then
-              if (name of e is (item 2 of argv)) or (description of e is (item 2 of argv)) or (title of e is (item 2 of argv)) then
-                set {x, y} to position of e
-                set {b, h} to size of e
-                return ((x + b div 2) as integer as text) & "," & ((y + h div 2) as integer as text)
-              end if
-            end if
-          end try
-        end repeat
-      end repeat
-    end tell
-  end tell
-end run
-AS
-}
-click() { local p; p=$(button "$1"); echo "button '$1' at $p"; [[ "$p" =~ ^[0-9]+,[0-9]+$ ]] && cliclick "c:$p"; }
-elements() { script "tell application \"System Events\" to tell (first process whose bundle identifier is \"$id\") to get {role, name, description} of entire contents of window 1" | cut -c1-1500; }
+# Clicks at a share of the screen's width and height, taken from the pictures of the first run
+screen=$(osascript -l JavaScript -e 'ObjC.import("AppKit"); const f=$.NSScreen.mainScreen.frame; f.size.width+" "+f.size.height')
+echo "screen $screen"
+click() { local p; p=$(python3 -c "import sys;w,h=map(float,'$screen'.split());print(f'{int(w*$2)},{int(h*$3)}')"); echo "click '$1' at $p"; cliclick "m:$p" w:300 "c:$p"; }
+folder=(0.786 0.288); update=(0.933 0.274); insettings=(0.6646 0.9077)
 history_has() { defaults export "$prefs" - | python3 -c "
 import plistlib,sys
-sys.exit(0 if any(sys.argv[1].encode() in (v if isinstance(v,bytes) else str(v).encode()) for v in plistlib.load(sys.stdin.buffer).values()) else 1)" "$1"; }
-wait_loaded() { for i in $(seq 90); do [ "$(ps -o rss= -p "$(running)" 2>/dev/null | tr -d ' ' || echo 0)" -gt 1500000 ] 2>/dev/null && break; sleep 2; done; sleep 10; }
+sys.exit(0 if any(sys.argv[1].encode() in (v if isinstance(v,bytes) else str(v).encode()) for v in plistlib.loads(sys.stdin.buffer.read()).values()) else 1)" "$1"; }
+wait_loaded() { sleep 60; }
 translate() { # TEXT MARKER
   open "$app"; sleep 3; key "keystroke \"$1\""
   for i in $(seq 60); do sleep 10; if history_has "$2"; then echo "PASS translation of '$2' after about $((i*10)) s"; return; fi; done
@@ -51,6 +31,7 @@ translate() { # TEXT MARKER
 state() { echo "--- $1: version $(version), pid $(running)"; ps -o rss=,etime= -p "$(running)"; defaults read "$prefs" | cut -c1-200; }
 
 defaults write -g AppleLanguages '("de-DE")'
+defaults write com.apple.dock autohide -bool true; killall Dock
 which cliclick || brew install cliclick >/dev/null 2>&1
 df -h / | tail -1; sysctl -n hw.memsize
 mkdir -p "$model"
@@ -61,9 +42,10 @@ ls -la "$model"
 
 echo "=== 9.0.0, ad hoc"
 ditto "$files/1-adhoc-9.0.0/Platon Update Test.app" "$app"
-start 20; shot 01-first-start; elements
-click "Ordner wählen…"; sleep 5; shot 02-open-panel; key 'keystroke return'; sleep 3; shot 03-chosen
-wait_loaded; shot 04-loaded
+start 20; shot 01-first-start
+click "Ordner wählen…" "${folder[@]}"; sleep 6; shot 02-open-panel; key 'keystroke return'; sleep 3; shot 03-chosen
+for i in $(seq 120); do [ "$(get localModelBookmark)" != '(none)' ] && break; sleep 5; done; echo "model folder saved after $((i*5)) s"
+ shot 04-loaded
 translate "Der Zug kommt heute leider zu spaet." Zug; shot 05-translated
 quit
 defaults write "$prefs" textFont sfPro
@@ -71,21 +53,21 @@ defaults write "$prefs" autoTranslateOnPaste -bool false
 word=$(printf '[{"id":"11111111-2222-3333-4444-555555555555","source":"Termin","replaced":"appointment","preferred":"meeting","from":"de","to":"en"}]' | xxd -p | tr -d '\n')
 defaults write "$prefs" wordPreferences_v1 -data "$word"
 bookmark=$(get localModelBookmark); state before
-defaults read "$prefs" | grep -i bookmark | cut -c1-120
 
 echo "=== 9.0.1, Developer ID, replaced by hand"
 rm -rf "$app"; ditto "$files/2-signed-9.0.1/Platon Update Test.app" "$app"
-start 20; shot 06-signed-start; wait_loaded; open "$app"; sleep 3; shot 07-signed-panel; elements; state signed
+start 20; shot 06-signed-start; wait_loaded; open "$app"; sleep 3; shot 07-signed-panel; state signed
 check "font kept" "$(get textFont)" sfPro
+check "model folder kept" "$(get localModelBookmark)" "$bookmark"
 check "setting kept" "$(get autoTranslateOnPaste)" 0
 history_has Zug && echo "PASS history kept" || { echo "FAIL history lost"; fails=$((fails+1)); }
 history_has Termin && echo "PASS word kept" || { echo "FAIL word lost"; fails=$((fails+1)); }
 translate "Der Termin mit dem Team ist morgen um zehn Uhr." Team; shot 08-signed-translated
 
 echo "=== Update by a click"
-for i in $(seq 12); do open "$app"; sleep 5; p=$(button Aktualisieren); [ -n "$p" ] && break; done
-if [ -z "$p" ]; then echo "No update row yet, searching by hand"; key 'keystroke "," using command down'; sleep 4; shot 09-settings; elements; click "Jetzt suchen"; sleep 8; fi
-shot 10-offered; old=$(running); click Aktualisieren; sleep 3; shot 11-installing
+open "$app"; sleep 3; key 'keystroke "," using command down'; sleep 4; shot 09-settings
+click "Jetzt suchen" "${insettings[@]}"; sleep 10; shot 10-offered; old=$(running)
+click Aktualisieren "${insettings[@]}"; sleep 2; shot 11-installing
 for i in $(seq 60); do sleep 3; [ "$(version 2>/dev/null)" = 9.1.0 ] && [ -n "$(running)" ] && [ "$(running)" != "$old" ] && break; done
 echo "waited $((i*3)) s"; sleep 10; shot 12-after-update; state updated
 check "installed version" "$(version)" 9.1.0
