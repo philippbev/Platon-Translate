@@ -50,7 +50,7 @@ Or download the DMG from the [releases page](https://github.com/philippbev/plato
 
 The app is not notarized by Apple, so macOS blocks the first start. Open it once, click **Done** in the message, then allow it under **System Settings → Privacy & Security → Open Anyway**. You have to do this again after an update.
 
-For Gemma, download the model [`lmstudio-community/gemma-4-E4B-it-MLX-4bit`](https://huggingface.co/lmstudio-community/gemma-4-E4B-it-MLX-4bit) in [LM Studio](https://lmstudio.ai). At the first start, choose its folder. LM Studio usually keeps it in `~/.lmstudio/models/lmstudio-community/`. If you'd rather use Apple's translation, choose "Later".
+At the first start, click **Download** to get Gemma. That is 6.9 GB, once, from [Hugging Face](https://huggingface.co/lmstudio-community/gemma-4-E4B-it-MLX-4bit). You can delete it again in the settings under **Model**. If you already have `gemma-4-E4B-it-MLX-4bit` in [LM Studio](https://lmstudio.ai), choose its folder instead, usually in `~/.lmstudio/models/lmstudio-community/`. If you'd rather use Apple's translation, choose "Later".
 
 Then press `⌥⇧T` and type something. You can change the shortcut in the settings, which you find by right-clicking the menu bar icon.
 
