@@ -18,7 +18,7 @@
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.1</string>
+    <string>1.2.0</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>CFBundlePackageType</key>
@@ -31,6 +31,16 @@
     <true/>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2024 Philipp Bev. All rights reserved.</string>
+    <key>SUFeedURL</key>
+    <string>https://github.com/philippbev/Platon-Translate/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>+eSK/bL5+qGoah0JeiJlDdXmE2H8spkuBggrdRtfbMk=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
+    <key>SUEnableInstallerLauncherService</key>
+    <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>

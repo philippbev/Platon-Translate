@@ -76,7 +76,7 @@ A good place to start reading is [`AppState.swift`](SwiftTranslate/App/AppState.
 
 ## Thanks
 
-The silhouette was drawn from a scan of a Plato bust that [Three D Scans](https://threedscans.com/) gives away freely, in a version prepared by [Keijiro Takahashi](https://github.com/keijiro/ThreeDScans). The shortcut field is [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) by Sindre Sorhus, included here with a small patch. [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm) and [swift-transformers](https://github.com/huggingface/swift-transformers) do the heavy lifting for Gemma, which is made by Google and comes with its own license terms.
+The silhouette was drawn from a scan of a Plato bust that [Three D Scans](https://threedscans.com/) gives away freely, in a version prepared by [Keijiro Takahashi](https://github.com/keijiro/ThreeDScans). The shortcut field is [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) by Sindre Sorhus, included here with a small patch. [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm) and [swift-transformers](https://github.com/huggingface/swift-transformers) do the heavy lifting for Gemma, which is made by Google and comes with its own license terms. Updates run on [Sparkle](https://sparkle-project.org).
 
 ## License
 

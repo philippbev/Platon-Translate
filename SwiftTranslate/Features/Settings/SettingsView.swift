@@ -84,6 +84,24 @@ private struct GeneralSettings: View {
                 Toggle(L("settings.copyclipboard"), isOn: $state.copyResultToClipboard)
             }
 
+            Section(L("settings.updates")) {
+                @Bindable var updater = state.updater
+                Toggle(L("settings.updates.automatic"), isOn: $updater.checksAutomatically)
+                LabeledContent("Version \(appVersion)") {
+                    // An empty text would still take up room and move the row off center.
+                    if !updater.statusText.isEmpty {
+                        Text(updater.statusText).foregroundStyle(.theme(Theme.inkMuted))
+                    }
+                    if updater.isWorthMentioning {
+                        UpdateButton()
+                    } else {
+                        Button(L("settings.updates.check")) { updater.checkNow() }
+                            .disabled(updater.phase == .checking)
+                    }
+                }
+            }
+            .disabled(!state.updater.isRunning)
+
             Section {
                 LabeledContent(L("settings.history")) {
                     Text(String(format: L("settings.history.count %lld"), state.history.entries.count))

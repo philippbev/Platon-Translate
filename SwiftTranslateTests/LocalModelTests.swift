@@ -13,6 +13,14 @@ private struct InstalledPacks: LanguagePackChecking {
 
 private enum StubError: Error { case failed }
 
+/// Waits for something the app does after a pause. A busy Mac can delay it well beyond that pause.
+@MainActor
+private func eventually(_ condition: () -> Bool) async throws {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+    while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+    try #require(condition())
+}
+
 @MainActor
 private final class StubLocal: TextTranslating, SourceWordFinding, WordReplacing {
     let engine = TranslationEngine.gemma
@@ -462,8 +470,7 @@ struct SetupAndClipboardTests {
         #expect(pasteboard.string(forType: .string) == "local")
         state.resultEdited("local one")
         state.resultEdited("local two")
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(pasteboard.string(forType: .string) == "local two")
+        try await eventually { pasteboard.string(forType: .string) == "local two" }
     }
 
     @Test("Inzwischen Kopiertes wird nicht überschrieben")
@@ -879,8 +886,7 @@ struct LimitTests {
         let state = makeState()
         try await translate("Hallo", in: state)
         state.resultEdited("local two")
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(state.history.entries.map(\.translation) == ["local two"])
+        try await eventually { state.history.entries.map(\.translation) == ["local two"] }
     }
 
     @Test("Eine Korrektur holt gelöschte Einträge nicht zurück")

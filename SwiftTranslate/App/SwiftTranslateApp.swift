@@ -44,6 +44,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let state = AppState()
         self.appState_ = state
         state.localModel.loadSavedModel()
+        state.updater.start()
 
         let p = PopoverPanel()
         p.delegate = self
@@ -109,6 +110,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let settingsItem = NSMenuItem(title: L("menu.settings"), action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
+        if let updater = appState_?.updater, case .available(let version) = updater.phase {
+            let item = NSMenuItem(title: String(format: L("menu.update %@"), version), action: #selector(installUpdate), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
         if let model = appState_?.localModel, [.loading, .ready, .unloaded].contains(model.status) {
             // Without an action, an item is only a line of text.
@@ -129,6 +135,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem?.menu = nil
     }
 
+    @objc private func installUpdate() { appState_?.updater.install() }
     @objc private func unloadModel() { appState_?.unloadModel() }
     @objc private func loadModel() { appState_?.localModel.loadAgain() }
 

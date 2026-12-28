@@ -128,12 +128,14 @@ struct TranslatorView: View {
                 VStack(spacing: 6) {
                     LanguageBar()
                     TextColumns()
+                    if state.updater.isWorthMentioning { UpdateRow().transition(.opacity) }
                 }
                 .transition(.opacity)
             }
         }
         .padding(Theme.margin)
         .quickAnimation(value: state.showsHistory)
+        .quickAnimation(value: state.updater.isWorthMentioning)
         .onChange(of: state.sourceText) { state.sourceTextChanged() }
         // The setup ends in the open panel; typing can start right away.
         .onAppear { AppDelegate.shared?.focusInput() }
@@ -206,6 +208,43 @@ private struct LanguageBar: View {
 
     private func item(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Toggle(title, isOn: Binding(get: { isSelected }, set: { _ in action() }))
+    }
+}
+
+// MARK: - Update
+
+/// Mentions a new version below the texts. It never opens by itself or asks in a dialog.
+@available(macOS 26.0, *)
+private struct UpdateRow: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(state.updater.statusText)
+                .font(.callout)
+                .foregroundStyle(.theme(Theme.inkMuted))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            UpdateButton()
+        }
+        .controlSize(.small)
+        .padding(.leading, Theme.textInset.width)
+        .padding(.trailing, 6)
+        .frame(height: 28)
+    }
+}
+
+/// Installs the new version, or tries again after a failure. Shown only when that is possible.
+@available(macOS 26.0, *)
+struct UpdateButton: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        switch state.updater.phase {
+        case .available: Button(L("update.install")) { state.updater.install() }.quietButton()
+        case .installFailed: Button(L("update.retry")) { state.updater.install() }.quietButton()
+        default: EmptyView()
+        }
     }
 }
 

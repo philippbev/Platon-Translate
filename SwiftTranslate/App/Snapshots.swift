@@ -147,6 +147,7 @@ enum Snapshots {
             state.unloadModel()
             try await modelTab("15_modell_entladen", state)
         }
+        try await panel("18_update") { fill($0, sentence); $0.updater.found(version: "1.2.0") { _ in } }
         try await panel("13_kopiert") { fill($0, sentence); $0.copyResult() }
         if isWanted("check") { try await check() }
         if ProcessInfo.processInfo.environment["SNAPSHOT_ONLY"] == "menu" { try menus() }

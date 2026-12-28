@@ -29,6 +29,7 @@ for locale in en de; do
   fi
 done
 [ -f "$app_path/Contents/Resources/AppIcon.icns" ]
+[ -d "$app_path/Contents/Frameworks/Sparkle.framework" ] || { echo "Missing Sparkle" >&2; exit 1; }
 # Without these, the app starts but Gemma cannot run.
 [ -f "$app_path/Contents/Resources/mlx-swift_Cmlx.bundle/default.metallib" ] || { echo "Missing MLX Metal library" >&2; exit 1; }
 [ -d "$app_path/Contents/Resources/swift-transformers_Hub.bundle" ] || { echo "Missing tokenizer resources" >&2; exit 1; }
