@@ -52,7 +52,7 @@ brew tap philippbev/platon-translate https://github.com/philippbev/Platon-Transl
 brew install --cask philippbev/platon-translate/platon-translate
 ```
 
-The app is not notarized by Apple, so macOS blocks the first start. Open it once, click **Done** in the message, then allow it under **System Settings → Privacy & Security → Open Anyway**. You have to do this again after an update.
+When there is a new version, the app tells you and installs it after a click.
 
 At the first start, click **Download** to get Gemma. That is 6.9 GB, once, from [Hugging Face](https://huggingface.co/lmstudio-community/gemma-4-E4B-it-MLX-4bit). You can delete it again in the settings under **Model**. If you already have `gemma-4-E4B-it-MLX-4bit` in [LM Studio](https://lmstudio.ai), choose its folder instead, usually in `~/.lmstudio/models/lmstudio-community/`. If you'd rather use Apple's translation, choose "Later".
 
