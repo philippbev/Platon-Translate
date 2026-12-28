@@ -1,5 +1,5 @@
-# Temporary: builds a signed test app for testing updates on a Mac. Not meant for main.
-name: Signed update test
+# Temporary: checks the notarized package on a fresh Mac. Not meant for main.
+name: Release package test
 on:
   push:
     branches: [claude/signed-update-test]
@@ -7,18 +7,18 @@ permissions:
   contents: read
   actions: read
 jobs:
-  ui:
+  package:
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: update-test
-          path: ui
-          run-id: 52155202462
+          name: Platon-Translate-signed-test
+          run-id: 52233519524
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: cd ui && ditto -x -k update-test.zip files && rm update-test.zip && ls files && bash ../test-tools/ui-test.sh
+          path: ui
+      - run: cd ui && bash ../test-tools/release-test.sh
       - name: Print pictures
         if: always()
         run: |
