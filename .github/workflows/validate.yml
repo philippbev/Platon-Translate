@@ -9,18 +9,53 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    runs-on: macos-26
+  # Changes to the cask and the README don't touch the app, so they don't need a Mac.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      cask_only: ${{ steps.files.outputs.cask_only }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Look at the changed files
+        id: files
+        env:
+          # A pull request is checked out as a merge commit, its first parent is the target branch.
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          files=$(git diff --name-only --no-renames "$BASE" HEAD)
+          echo "$files"
+          cask_only=false
+          if [ -n "$files" ] && ! grep -qvE '^(Casks/.*|README\.md|\.github/workflows/validate\.yml|\.github/scripts/check-cask\.sh)$' <<< "$files"; then
+            cask_only=true
+          fi
+          echo "cask_only=$cask_only" >> "$GITHUB_OUTPUT"
+
+  # Required for main. If the job above fails, this one still runs, with the full check.
+  validate:
+    needs: scope
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.scope.outputs.cask_only == 'true' && 'ubuntu-latest' || 'macos-26' }}
+    env:
+      CASK_ONLY: ${{ needs.scope.outputs.cask_only == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the Homebrew cask
+        if: env.CASK_ONLY == 'true'
+        run: bash .github/scripts/check-cask.sh
       - uses: maxim-lobanov/setup-xcode@v1
+        if: env.CASK_ONLY != 'true'
         with:
           xcode-version: '26'
       - name: Run tests
+        if: env.CASK_ONLY != 'true'
         run: swift test
       - name: Build and verify installation package
+        if: env.CASK_ONLY != 'true'
         run: bash .github/scripts/package-app.sh .build/candidate
       - name: Save candidate
+        if: env.CASK_ONLY != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Platon-Translate-install-candidate
