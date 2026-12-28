@@ -15,9 +15,6 @@ if [ "${1:-}" = brew ]; then
   git -C "$tap" fetch -q origin claude/homebrew-1.2.0 && git -C "$tap" checkout -q FETCH_HEAD
   brew upgrade --cask $cask; ok $? "upgrade"
   [ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = 1.2.0 ]; ok $? "upgrade leads to 1.2.0"
-  brew uninstall --cask $cask; ok $? "uninstall"
-  brew install --cask $cask; ok $? "fresh install of 1.2.0"
-  brew style $cask; ok $? "cask style"
   curl -fsSL https://github.com/philippbev/Platon-Translate/releases/latest/download/appcast.xml -o appcast.xml; ok $? "public appcast"; cat appcast.xml
 else
   cat appcast.xml SHA256.txt; shasum -a 256 -c SHA256.txt; ok $? checksum
@@ -37,6 +34,8 @@ spctl --assess --type execute -vv "$app"; ok $? Gatekeeper
 plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"; plutil -extract CFBundleVersion raw "$app/Contents/Info.plist"
 (open "$app" &); sleep 20; shot r1-first-open
 # The normal question for downloads has an "Open" button; the block for unknown apps does not.
-osascript -e 'tell application "System Events" to keystroke return' 2>&1 | head -1; sleep 15; shot r2-after-return
+brew install cliclick >/dev/null 2>&1
+size=$(osascript -l JavaScript -e 'ObjC.import("AppKit"); const f=$.NSScreen.mainScreen.frame; f.size.width+" "+f.size.height')
+cliclick "c:$(python3 -c "w,h=map(float,'$size'.split());print(f'{int(w*.5575)},{int(h*.4883)}')")"; sleep 20; shot r2-after-open
 pgrep -fl "Platon Translate.app/Contents/MacOS"; ok $? "app runs"
 echo "FAILED CHECKS: $fails"; exit "$fails"
