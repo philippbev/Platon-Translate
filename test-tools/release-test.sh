@@ -6,10 +6,18 @@ shot() { perl -e 'alarm 20; exec @ARGV' screencapture -x "$PWD/$1.png" || true; 
 app="/Applications/Platon Translate.app"
 defaults write -g AppleLanguages '("de-DE")'
 if [ "${1:-}" = brew ]; then
-  HOMEBREW_NO_AUTO_UPDATE=1; brew tap philippbev/platon-translate https://github.com/philippbev/Platon-Translate
-  brew trust philippbev/platon-translate 2>/dev/null || true
-  brew install --cask philippbev/platon-translate/platon-translate; ok $? "brew install"
-  brew info --cask philippbev/platon-translate/platon-translate
+  export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+  cask=philippbev/platon-translate/platon-translate
+  brew tap philippbev/platon-translate https://github.com/philippbev/Platon-Translate; ok $? "brew tap"
+  tap=$(brew --repository philippbev/platon-translate)
+  brew install --cask $cask; ok $? "install 1.1.1"
+  plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+  git -C "$tap" fetch -q origin claude/homebrew-1.2.0 && git -C "$tap" checkout -q FETCH_HEAD
+  brew upgrade --cask $cask; ok $? "upgrade"
+  [ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = 1.2.0 ]; ok $? "upgrade leads to 1.2.0"
+  brew uninstall --cask $cask; ok $? "uninstall"
+  brew install --cask $cask; ok $? "fresh install of 1.2.0"
+  brew style $cask; ok $? "cask style"
   curl -fsSL https://github.com/philippbev/Platon-Translate/releases/latest/download/appcast.xml -o appcast.xml; ok $? "public appcast"; cat appcast.xml
 else
   cat appcast.xml SHA256.txt; shasum -a 256 -c SHA256.txt; ok $? checksum

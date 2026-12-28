@@ -12,13 +12,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: Platon-Translate-signed-test
-          run-id: 52233519524
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ui
-      - run: cd ui && bash ../test-tools/release-test.sh
+      - run: mkdir -p ui && cd ui && bash ../test-tools/release-test.sh brew
       - name: Print pictures
         if: always()
         run: |
